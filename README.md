@@ -6,11 +6,11 @@ Die Website besteht aus `index.html` und lädt CSV-Daten von MeteoSchweiz sowie 
 ## GitHub Pages einrichten
 
 1. Dieses Projekt als GitHub-Repository mit dem Hauptbranch `main` hochladen. Für GitHub Free ein öffentliches Repository verwenden.
-2. Im Repository unter **Settings → Pages → Build and deployment → Source** die Option **GitHub Actions** wählen.
-3. Unter **Actions → Website veröffentlichen → Run workflow** den ersten Lauf starten, falls der erste Push vor der Pages-Konfiguration erfolgt ist.
+2. Im Repository unter **Settings → Pages → Build and deployment → Source** die Option **Deploy from a branch** wählen.
+3. Unter **Branch** den Branch **main** und den Ordner **/ (root)** auswählen und speichern.
 4. Den Website-Link unter **Settings → Pages** öffnen. Kollegen benötigen zum Aufrufen der öffentlichen Website kein GitHub-Konto.
 
-Der Workflow `.github/workflows/pages.yml` veröffentlicht `index.html` automatisch nach Änderungen auf `main`. Dokumentation und andere Projektdateien werden nicht in das Website-Artefakt kopiert.
+GitHub Pages veröffentlicht die Website bei einem Push auf `main`. Die Datei `.nojekyll` sorgt dafür, dass die statische Website ohne Jekyll ausgeliefert wird.
 
 ## Hier weiterarbeiten
 
