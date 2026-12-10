@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wetter-Dashboard Notkersegg (STG)</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container { max-width: 1320px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .status {
+      font-size: 0.8rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .controls {
+      position: sticky;
+      top: 10px;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: rgba(30, 41, 59, 0.96);
+      backdrop-filter: blur(6px);
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+      align-items: center;
+    }
+    .btn-group {
+      display: inline-flex;
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 3px;
+      border: 1px solid var(--border);
+    }
+    button, select {
+      background: transparent;
+      color: var(--text);
+      border: none;
+      padding: 7px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    select, .nav-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .btn-group button.active {
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 600;
+    }
+    .nav-btn:hover, select:hover { border-color: var(--accent); }
+    .period-label {
+      font-weight: 600;
+      min-width: 160px;
+      text-align: center;
+      font-size: 0.9rem;
+    }
+    .meta-info {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    .grid-charts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 960px) {
+      .grid-charts { grid-template-columns: 1fr; }
+    }
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .chart-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .chart-box {
+      width: 100%;
+      height: 290px;
+    }
+    .hint {
+      color: var(--muted);
+      font-size: 0.78rem;
+      margin-top: 14px;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Wetter-Dashboard – Station St. Gallen / Notkersegg (STG)</h1>
+      <div class="subtitle">MeteoSchweiz Open Government Data · Gemeinsamer Zeitraum &amp; synchronisierter Zoom</div>
+    </div>
+    <div id="statusBadge" class="status">Lade Daten...</div>
+  </header>
+
+  <div class="controls">
+    <div class="btn-group" id="granularityGroup">
+      <button data-mode="year">Jahr</button>
+      <button data-mode="month" class="active">Monat</button>
+      <button data-mode="week">Woche</button>
+      <button data-mode="all">Gesamt</button>
+    </div>
+
+    <div style="display:flex; align-items:center; gap:6px;">
+      <button class="nav-btn" id="prevBtn" title="Vorheriger Zeitraum">◀</button>
+      <span class="period-label" id="periodLabel">–</span>
+      <button class="nav-btn" id="nextBtn" title="Nächster Zeitraum">▶</button>
+    </div>
+
+    <select id="datasetSelect" title="Datensatz wählen">
+      <option value="https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_h_recent.csv" selected>Stundenwerte (Aktuelles Jahr)</option>
+      <option value="https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_d_recent.csv">Tageswerte (Aktuelles Jahr)</option>
+      <option value="https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_d_historical.csv">Tageswerte (Historisch)</option>
+      <option value="https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_m.csv">Monatswerte (Alle Jahre)</option>
+    </select>
+
+    <button class="nav-btn" id="resetZoomBtn">Zoom zurücksetzen</button>
+    <span class="meta-info" id="rowCountInfo"></span>
+  </div>
+
+  <div class="grid-charts">
+    <div class="chart-card">
+      <div class="chart-title">1. Lufttemperatur (2 m) &amp; Bodentemperatur (5 cm)</div>
+      <div id="chart1" class="chart-box"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">2. Niederschlag &amp; Schneehöhe</div>
+      <div id="chart2" class="chart-box"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">3. Windgeschwindigkeit</div>
+      <div id="chart3" class="chart-box"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">4. Sonnenscheindauer</div>
+      <div id="chart4" class="chart-box"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">5. Relative Luftfeuchtigkeit</div>
+      <div id="chart5" class="chart-box"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">6. Luftdruck</div>
+      <div id="chart6" class="chart-box"></div>
+    </div>
+  </div>
+
+  <div class="hint">
+    Zoomen mit Mausrad oder Bereichsziehen in einem beliebigen Diagramm passt alle 6 Diagramme gemeinsam an.
+  </div>
+</div>
+
+<script>
+const CHART_IDS = ['chart1', 'chart2', 'chart3', 'chart4', 'chart5', 'chart6'];
+const charts = CHART_IDS.map(id => echarts.init(document.getElementById(id)));
+
+let rawRows = [];
+let mode = 'month';
+let periods = [];
+let currentPeriodIdx = 0;
+let isSyncingZoom = false;
+let currentZoom = { start: 0, end: 100 };
+
+window.addEventListener('resize', () => charts.forEach(c => c.resize()));
+
+function parseMeteoDate(str) {
+  if (!str) return null;
+  const m = str.trim().match(/^(\d{2})\.(\d{2})\.(\d{2,4})(?:\s+(\d{2}):(\d{2}))?/);
+  if (m) {
+    let year = parseInt(m[3], 10);
+    if (year < 100) year += 2000;
+    return new Date(
+      year,
+      parseInt(m[2], 10) - 1,
+      parseInt(m[1], 10),
+      parseInt(m[4] || '0', 10),
+      parseInt(m[5] || '0', 10)
+    );
+  }
+  const iso = new Date(str);
+  return isNaN(iso.getTime()) ? null : iso;
+}
+
+function getISOWeek(date) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-KW${String(weekNo).padStart(2, '0')}`;
+}
+
+function findColumn(headers, candidates) {
+  for (const name of candidates) {
+    const idx = headers.indexOf(name);
+    if (idx !== -1) return idx;
+  }
+  return -1;
+}
+
+function loadCsv(url) {
+  const badge = document.getElementById('statusBadge');
+  badge.textContent = 'Lade MeteoSchweiz-Daten...';
+  badge.style.color = '#fbbf24';
+
+  const onSuccess = (csvText) => {
+    parseAndRender(csvText);
+    badge.textContent = 'Live-Daten aktiv';
+    badge.style.color = '#22c55e';
+  };
+
+  const onError = (err) => {
+    badge.textContent = 'Fehler beim Laden: ' + (err.message || err);
+    badge.style.color = '#ef4444';
+  };
+
+  if (typeof google !== 'undefined' && google.script && google.script.run) {
+    google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onError).getMeteoCsv(url);
+  } else {
+    fetch(url).then(r => r.text()).then(onSuccess).catch(onError);
+  }
+}
+
+function parseAndRender(csvText) {
+  const parsed = Papa.parse(csvText.trim(), { delimiter: ';', skipEmptyLines: true });
+  const rows = parsed.data;
+  if (rows.length < 2) return;
+
+  const headers = rows[0].map(h => h.trim());
+  const startIdx = (rows[1] && !parseMeteoDate(rows[1][1])) ? 2 : 1;
+
+  const idxTime = findColumn(headers, ['reference_timestamp', 'Zeitstempel']) !== -1
+    ? findColumn(headers, ['reference_timestamp', 'Zeitstempel']) : 1;
+
+  const cols = {
+    airTemp: findColumn(headers, ['tre200h0', 'tre200d0', 'tre200m0']),
+    soilTemp: findColumn(headers, ['tso005hs', 'tso005ds', 'tso005ms']),
+    rain: findColumn(headers, ['rre150h0', 'rre150d0', 'rre150m0']),
+    snow: findColumn(headers, ['htoauths', 'htoadhs', 'htoamhs']),
+    wind: findColumn(headers, ['fu3010h0', 'fu3010d0', 'fu3010m0']),
+    sun: findColumn(headers, ['sre000h0', 'sre000d0', 'sre000m0']),
+    humidity: findColumn(headers, ['ure200h0', 'ure200d0', 'ure200m0']),
+    pressure: findColumn(headers, ['prestah0', 'prestad0', 'prestam0'])
+  };
+
+  const numOrNull = (row, idx) => {
+    if (idx === -1 || row[idx] === undefined || row[idx] === '') return null;
+    const n = parseFloat(String(row[idx]).replace(',', '.'));
+    return isNaN(n) ? null : n;
+  };
+
+  rawRows = [];
+  for (let i = startIdx; i < rows.length; i++) {
+    const r = rows[i];
+    const dt = parseMeteoDate(r[idxTime]);
+    if (!dt) continue;
+    rawRows.push({
+      dt,
+      airTemp: numOrNull(r, cols.airTemp),
+      soilTemp: numOrNull(r, cols.soilTemp),
+      rain: numOrNull(r, cols.rain),
+      snow: numOrNull(r, cols.snow),
+      wind: numOrNull(r, cols.wind),
+      sun: numOrNull(r, cols.sun),
+      humidity: numOrNull(r, cols.humidity),
+      pressure: numOrNull(r, cols.pressure)
+    });
+  }
+
+  buildPeriods();
+  currentZoom = { start: 0, end: 100 };
+  renderAllCharts();
+}
+
+function getPeriodKey(dt, m) {
+  const y = dt.getFullYear();
+  const mo = String(dt.getMonth() + 1).padStart(2, '0');
+  if (m === 'year') return `${y}`;
+  if (m === 'month') return `${y}-${mo}`;
+  if (m === 'week') return getISOWeek(dt);
+  return 'Gesamter Zeitraum';
+}
+
+function buildPeriods() {
+  const set = new Set();
+  rawRows.forEach(r => set.add(getPeriodKey(r.dt, mode)));
+  periods = Array.from(set).sort();
+  currentPeriodIdx = Math.max(0, periods.length - 1);
+}
+
+function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
+  return {
+    backgroundColor: 'transparent',
+    animation: false,
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: '#0f172a',
+      borderColor: '#334155',
+      textStyle: { color: '#f8fafc', fontSize: 12 }
+    },
+    legend: legendNames && legendNames.length > 1 ? {
+      top: 0,
+      textStyle: { color: '#cbd5e1', fontSize: 11 }
+    } : undefined,
+    grid: {
+      left: 52,
+      right: Array.isArray(yAxisConfig) ? 52 : 20,
+      top: legendNames && legendNames.length > 1 ? 30 : 22,
+      bottom: 58
+    },
+    xAxis: {
+      type: 'category',
+      data: xData,
+      axisLine: { lineStyle: { color: '#475569' } },
+      axisLabel: { color: '#94a3b8', fontSize: 11 }
+    },
+    yAxis: yAxisConfig,
+    dataZoom: [
+      { type: 'inside', start: currentZoom.start, end: currentZoom.end },
+      {
+        type: 'slider',
+        start: currentZoom.start,
+        end: currentZoom.end,
+        height: 18,
+        bottom: 8,
+        borderColor: '#334155',
+        fillerColor: 'rgba(56, 189, 248, 0.2)',
+        textStyle: { color: '#94a3b8', fontSize: 10 }
+      }
+    ],
+    series: seriesConfig
+  };
+}
+
+function renderAllCharts() {
+  if (!rawRows.length) return;
+  const activeKey = periods[currentPeriodIdx];
+  document.getElementById('periodLabel').textContent = activeKey;
+
+  const filtered = mode === 'all'
+    ? rawRows
+    : rawRows.filter(r => getPeriodKey(r.dt, mode) === activeKey);
+
+  document.getElementById('rowCountInfo').textContent = `${filtered.length} Messpunkte`;
+
+  const xData = filtered.map(r => r.dt.toLocaleString('de-CH', {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+  }));
+
+  // 1. Lufttemperatur (2 m) + Bodentemperatur (5 cm) -> gleiche °C-Achse
+  charts[0].setOption(baseOption(
+    xData,
+    { type: 'value', name: '°C', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
+    [
+      { name: 'Lufttemperatur 2 m', type: 'line', showSymbol: false, smooth: true, data: filtered.map(r => r.airTemp), itemStyle: { color: '#38bdf8' } },
+      { name: 'Bodentemperatur 5 cm', type: 'line', showSymbol: false, smooth: true, data: filtered.map(r => r.soilTemp), itemStyle: { color: '#f472b6' } }
+    ],
+    ['Lufttemperatur 2 m', 'Bodentemperatur 5 cm']
+  ), true);
+
+  // 2. Niederschlag (mm) + Schneehöhe (cm) -> zwei Achsen
+  charts[1].setOption(baseOption(
+    xData,
+    [
+      { type: 'value', name: 'mm', nameTextStyle: { color: '#60a5fa' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#60a5fa', fontSize: 11 } },
+      { type: 'value', name: 'cm', nameTextStyle: { color: '#e2e8f0' }, splitLine: { show: false }, axisLabel: { color: '#e2e8f0', fontSize: 11 } }
+    ],
+    [
+      { name: 'Niederschlag', type: 'bar', yAxisIndex: 0, data: filtered.map(r => r.rain), itemStyle: { color: '#60a5fa' } },
+      { name: 'Schneehöhe', type: 'line', yAxisIndex: 1, showSymbol: false, smooth: true, data: filtered.map(r => r.snow), itemStyle: { color: '#e2e8f0' } }
+    ],
+    ['Niederschlag', 'Schneehöhe']
+  ), true);
+
+  // 3. Windgeschwindigkeit
+  charts[2].setOption(baseOption(
+    xData,
+    { type: 'value', name: 'km/h', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
+    [{ name: 'Windgeschwindigkeit', type: 'line', showSymbol: false, smooth: true, data: filtered.map(r => r.wind), itemStyle: { color: '#34d399' }, areaStyle: { opacity: 0.12, color: '#34d399' } }]
+  ), true);
+
+  // 4. Sonnenscheindauer
+  charts[3].setOption(baseOption(
+    xData,
+    { type: 'value', name: 'min', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
+    [{ name: 'Sonnenscheindauer', type: 'bar', data: filtered.map(r => r.sun), itemStyle: { color: '#fbbf24' } }]
+  ), true);
+
+  // 5. Relative Luftfeuchtigkeit
+  charts[4].setOption(baseOption(
+    xData,
+    { type: 'value', name: '%', min: 0, max: 100, nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
+    [{ name: 'Luftfeuchtigkeit', type: 'line', showSymbol: false, smooth: true, data: filtered.map(r => r.humidity), itemStyle: { color: '#a78bfa' }, areaStyle: { opacity: 0.12, color: '#a78bfa' } }]
+  ), true);
+
+  // 6. Luftdruck
+  charts[5].setOption(baseOption(
+    xData,
+    { type: 'value', name: 'hPa', scale: true, nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
+    [{ name: 'Luftdruck', type: 'line', showSymbol: false, smooth: true, data: filtered.map(r => r.pressure), itemStyle: { color: '#fb923c' } }]
+  ), true);
+
+  attachZoomSync();
+}
+
+function attachZoomSync() {
+  charts.forEach((sourceChart, idx) => {
+    sourceChart.off('datazoom');
+    sourceChart.on('datazoom', (event) => {
+      if (isSyncingZoom) return;
+      isSyncingZoom = true;
+
+      const opt = sourceChart.getOption();
+      const dz = (opt.dataZoom && opt.dataZoom[0]) || {};
+      const start = event.start !== undefined ? event.start : (dz.start ?? 0);
+      const end = event.end !== undefined ? event.end : (dz.end ?? 100);
+      currentZoom = { start, end };
+
+      charts.forEach((targetChart, tIdx) => {
+        if (tIdx !== idx) {
+          targetChart.dispatchAction({ type: 'dataZoom', start, end });
+        }
+      });
+
+      setTimeout(() => { isSyncingZoom = false; }, 30);
+    });
+  });
+}
+
+document.querySelectorAll('#granularityGroup button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#granularityGroup button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    mode = btn.dataset.mode;
+    buildPeriods();
+    currentZoom = { start: 0, end: 100 };
+    renderAllCharts();
+  });
+});
+
+document.getElementById('prevBtn').addEventListener('click', () => {
+  if (currentPeriodIdx > 0) {
+    currentPeriodIdx--;
+    currentZoom = { start: 0, end: 100 };
+    renderAllCharts();
+  }
+});
+
+document.getElementById('nextBtn').addEventListener('click', () => {
+  if (currentPeriodIdx < periods.length - 1) {
+    currentPeriodIdx++;
+    currentZoom = { start: 0, end: 100 };
+    renderAllCharts();
+  }
+});
+
+document.getElementById('datasetSelect').addEventListener('change', (e) => {
+  loadCsv(e.target.value);
+});
+
+document.getElementById('resetZoomBtn').addEventListener('click', () => {
+  currentZoom = { start: 0, end: 100 };
+  charts.forEach(c => c.dispatchAction({ type: 'dataZoom', start: 0, end: 100 }));
+});
+
+loadCsv(document.getElementById('datasetSelect').value);
+</script>
+</body>
+</html>
