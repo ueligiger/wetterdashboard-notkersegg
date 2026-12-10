@@ -151,7 +151,7 @@
         <option value="week" selected>Woche</option>
       </select>
     </label>
-    <label>Jahr <select id="yearSelect" disabled></select></label>
+    <label>Winterjahr <select id="yearSelect" disabled></select></label>
     <label id="detailLabel"><span id="detailTitle">Kalenderwoche</span>
       <select id="detailSelect" disabled></select>
     </label>
@@ -204,11 +204,11 @@
   </div>
 
   <div class="hint">
-    Datenbasis: MeteoSchweiz-Stundenwerte ab Juli 1981, Schweizer Ortszeit.
+    Datenbasis: MeteoSchweiz-Stundenwerte ab Juli 1981, Schweizer Ortszeit. Ein Winterjahr reicht vom 1. August bis zum 31. Juli.
     Woche: Stundenwerte. Monat und 3 Monate: Tageswerte. Jahr: Monatswerte.
     Niederschlag und Sonnenscheindauer werden summiert, die übrigen Werte gemittelt.
     Schraffierte Balken mit * sind Teilsummen. Die Anzahl vorhandener Stunden steht im Tooltip und unter «Teilsummen» direkt am Diagramm.
-    Ab 2018 zählt die um Mitternacht endende Stunde zur Summe des Vortags. Ältere Werte folgen wegen anderer Messintervalle dem Zeitstempel.
+    Ab 2018 zählt die um Mitternacht endende Stunde zur Summe des Vortags. Ältere Werte folgen wegen anderer Messintervalle dem Zeitstempel. Rauten im Winddiagramm stehen für wechselnde Windrichtung.
   </div>
 </div>
 
@@ -275,6 +275,12 @@ function swissDay(date) {
 const asDate = day => new Date(day * DAY);
 const calendarYear = day => asDate(day).getUTCFullYear();
 const today = () => swissDay(new Date());
+const seasonYear = day => calendarYear(day) - (asDate(day).getUTCMonth() < 7 ? 1 : 0);
+const archiveSource = year => {
+  const decade = Math.floor(year / 10) * 10;
+  return `h_historical_${decade}-${decade + 9}`;
+};
+const DIRECTION_CONCENTRATION_MIN = 0.35;
 
 async function fetchRows(source, signal) {
   if (dataCache.has(source)) return dataCache.get(source);
@@ -284,7 +290,8 @@ async function fetchRows(source, signal) {
   if (signal.aborted) return [];
   const rows = parseCsv(csv);
   if (source.startsWith('h_historical')) {
-    for (const key of dataCache.keys()) if (key.startsWith('h_historical')) dataCache.delete(key);
+    const archives = [...dataCache.keys()].filter(key => key.startsWith('h_historical'));
+    if (archives.length >= 2) dataCache.delete(archives[0]);
   }
   if (source !== 'h_now') dataCache.set(source, rows);
   return rows;
@@ -304,8 +311,7 @@ async function hourlyRows(year, currentYear, signal) {
       throw error;
     }
   }
-  const decade = Math.floor(year / 10) * 10;
-  return fetchRows(`h_historical_${decade}-${decade + 9}`, signal);
+  return fetchRows(archiveSource(year), signal);
 }
 
 async function loadSelection() {
@@ -315,7 +321,6 @@ async function loadSelection() {
   const badge = document.getElementById('statusBadge');
   badge.textContent = 'Lade MeteoSchweiz-Daten …';
   badge.style.color = '#fbbf24';
-  const year = Number(yearSelect.value);
   const currentYear = calendarYear(today());
   const minDay = Math.min(yearBounds().first, startDay);
   const maxDay = yearBounds().last;
@@ -328,12 +333,13 @@ async function loadSelection() {
   updateWindowLabel();
 
   try {
-    const requested = hourlyRows(year, currentYear, request.signal);
-    const crossesYear = calendarYear(minDay) < year;
-    // The final UTC hour of the previous year belongs to 1 January in Switzerland.
-    const needsPrevious = year > 1981 && (crossesYear || year % 10 === 0 || year === currentYear);
-    const previous = needsPrevious ? hourlyRows(year - 1, currentYear, request.signal) : [];
-    const rows = (await Promise.all([previous, requested])).flat();
+    // August–July spans two calendar years. Load shared decade files only once.
+    const sources = new Map();
+    for (let year = Math.max(1981, calendarYear(minDay - 1)); year <= calendarYear(maxDay); year++) {
+      sources.set(year === currentYear ? 'current' : archiveSource(year), year);
+    }
+    const rows = (await Promise.all([...sources.values()].map(year =>
+      hourlyRows(year, currentYear, request.signal)))).flat();
     if (request.signal.aborted) return;
     const unique = new Map();
     for (const row of rows) {
@@ -423,9 +429,9 @@ const shortDate = new Intl.DateTimeFormat('de-CH', { day: '2-digit', month: '2-d
 
 function yearBounds() {
   const year = Number(yearSelect.value);
-  const first = Date.UTC(year, 0, 1) / DAY;
-  const last = Math.min(Date.UTC(year, 11, 31) / DAY, today());
-  return { first: Math.max(first, FIRST_HOUR_DAY), last };
+  const first = Date.UTC(year, 7, 1) / DAY;
+  const last = Math.min(Date.UTC(year + 1, 6, 31) / DAY, today());
+  return { first, last };
 }
 
 function windowEnd(day) {
@@ -448,9 +454,12 @@ function replaceOptions(select, choices, preferred) {
 }
 
 function configureCalendar(year, preferredDay, allowPrevious = false) {
-  const currentYear = calendarYear(today());
-  const firstYear = 1981;
-  replaceOptions(yearSelect, Array.from({ length: currentYear - firstYear + 1 }, (_, i) => [currentYear - i, currentYear - i]),
+  const currentYear = seasonYear(today());
+  const firstYear = seasonYear(FIRST_HOUR_DAY);
+  replaceOptions(yearSelect, Array.from({ length: currentYear - firstYear + 1 }, (_, i) => {
+    const start = currentYear - i;
+    return [start, `${start}/${start + 1}`];
+  }),
     Math.max(firstYear, Math.min(currentYear, year)));
 
   const mode = modeSelect.value;
@@ -460,7 +469,7 @@ function configureCalendar(year, preferredDay, allowPrevious = false) {
   while (mode !== 'year' && max > min && windowEnd(max) > last) max--;
   yearSlider.hidden = mode === 'year';
   document.querySelector('.zoom-dates').hidden = mode === 'year';
-  document.getElementById('zoomTitle').textContent = mode === 'year' ? 'Ganzes Jahr' : 'Zeitraum im Jahr verschieben';
+  document.getElementById('zoomTitle').textContent = mode === 'year' ? 'Ganzes Winterjahr' : 'Zeitraum im Winterjahr verschieben';
   yearSlider.dataset.first = min;
   yearSlider.max = max - min;
   startDay = mode === 'year' ? first : Math.max(min, Math.min(max, preferredDay ?? max));
@@ -472,14 +481,15 @@ function configureCalendar(year, preferredDay, allowPrevious = false) {
 
   const options = [['', 'Datum wählen']];
   if (mode === 'month' || mode === 'quarter') {
-    for (let month = asDate(first).getUTCMonth(); month <= asDate(last).getUTCMonth(); month++) {
+    for (let month = 7; month < 19; month++) {
       const day = Date.UTC(Number(yearSelect.value), month, 1) / DAY;
-      options.push([Math.max(first, day), monthName.format(asDate(day))]);
+      if (day > max) break;
+      options.push([day, monthName.format(asDate(day))]);
     }
   }
   if (mode === 'week') {
     const monday = first - (asDate(first).getUTCDay() + 6) % 7;
-    for (let day = monday; day <= last; day += 7) {
+    for (let day = monday; day <= max; day += 7) {
       const week = getISOWeek(asDate(day)).slice(-2);
       options.push([Math.max(first, day), `KW ${week} · ${shortDate.format(asDate(day))}–${shortDate.format(asDate(day + 6))}`]);
     }
@@ -580,7 +590,7 @@ function aggregateHours(hours, start, end, monthly, totalHours = hours) {
     const date = asDate(day);
     const next = monthly ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) / DAY : day + 1;
     const group = groups.get(day) ?? [];
-    const summary = { dt: date, direction: null, coverage: {} };
+    const summary = { dt: date, direction: null, variableDirection: false, coverage: {} };
     for (const field of fields) {
       const values = group.map(hour => hour[field]).filter(value => value !== null);
       const sum = values.reduce((total, value) => total + value, 0);
@@ -604,9 +614,12 @@ function aggregateHours(hours, start, end, monthly, totalHours = hours) {
       cosine += Math.cos(rad);
       directions++;
     }
-    // Opposing directions can cancel out, leaving no representative mean angle.
-    if (directions && Math.hypot(sine, cosine) > directions * 1e-8) {
-      summary.direction = (Math.round(Math.atan2(sine, cosine) * 180 / Math.PI) + 360) % 360;
+    if (directions) {
+      const concentration = Math.hypot(sine, cosine) / directions;
+      summary.variableDirection = concentration < DIRECTION_CONCENTRATION_MIN;
+      if (!summary.variableDirection) {
+        summary.direction = (Math.round(Math.atan2(sine, cosine) * 180 / Math.PI) + 360) % 360;
+      }
     }
     rows.push(summary);
     day = next;
@@ -720,9 +733,12 @@ function renderAllCharts() {
       { name: 'Windgeschwindigkeit', type: 'line', showSymbol: false, data: filtered.map(r => r.wind), itemStyle: { color: '#34d399' } },
       { name: 'Windrichtung', type: 'scatter', yAxisIndex: 1, symbolSize: 5,
         data: filtered.map(r => r.direction), itemStyle: { color: '#f9a8d4' },
-        tooltip: { valueFormatter: value => value + '°' } }
+        tooltip: { valueFormatter: value => value + '°' } },
+      { name: 'Wechselnd', type: 'scatter', yAxisIndex: 0, symbol: 'diamond',
+        symbolSize: 10, data: filtered.map(r => r.variableDirection ? 0 : null),
+        itemStyle: { color: '#fbbf24' }, tooltip: { valueFormatter: () => 'wechselnd' } }
     ],
-    ['Windgeschwindigkeit', 'Windrichtung']
+    ['Windgeschwindigkeit', 'Windrichtung', 'Wechselnd']
   ));
 
   // 4. Sonnenscheindauer
@@ -760,7 +776,7 @@ function chooseCalendar(year, day, allowPrevious = false) {
 function latestWeek() {
   modeSelect.value = 'week';
   const day = today();
-  chooseCalendar(calendarYear(day), day - 6, true);
+  chooseCalendar(seasonYear(day), day - 6, true);
 }
 
 modeSelect.addEventListener('change', () => chooseCalendar(Number(yearSelect.value), startDay));
@@ -768,8 +784,9 @@ yearSelect.addEventListener('change', () => {
   const year = Number(yearSelect.value);
   const previous = asDate(startDay);
   const month = previous.getUTCMonth();
-  const lastOfMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  chooseCalendar(year, Date.UTC(year, month, Math.min(previous.getUTCDate(), lastOfMonth)) / DAY);
+  const targetYear = year + (month < 7 ? 1 : 0);
+  const lastOfMonth = new Date(Date.UTC(targetYear, month + 1, 0)).getUTCDate();
+  chooseCalendar(year, Date.UTC(targetYear, month, Math.min(previous.getUTCDate(), lastOfMonth)) / DAY);
 });
 detailSelect.addEventListener('change', () => {
   if (!detailSelect.value) return;
