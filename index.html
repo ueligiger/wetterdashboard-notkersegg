@@ -145,7 +145,6 @@
   <div class="controls">
     <label>Zeitraum
       <select id="modeSelect">
-        <option value="year">Jahr</option>
         <option value="month">Monat</option>
         <option value="quarter">3 Monate</option>
         <option value="week" selected>Woche</option>
@@ -158,7 +157,7 @@
     <span class="meta-info" id="rowCountInfo"></span>
     <div class="zoom-panel">
       <div class="zoom-header">
-        <strong id="zoomTitle">Zeitraum im Jahr verschieben</strong>
+        <strong id="zoomTitle">Zeitraum im Winterjahr verschieben</strong>
         <button id="latestBtn" type="button">Letzte Woche</button>
       </div>
       <p id="windowLabel"></p>
@@ -205,7 +204,7 @@
 
   <div class="hint">
     Datenbasis: MeteoSchweiz-Stundenwerte ab Juli 1981, Schweizer Ortszeit. Ein Winterjahr reicht vom 1. August bis zum 31. Juli.
-    Woche: Stundenwerte. Monat und 3 Monate: Tageswerte. Jahr: Monatswerte.
+    Woche: Stundenwerte. Monat und 3 Monate: Tageswerte. Die Schneehöhe erscheint dort als Tagesmittel und Tagesmaximum.
     Niederschlag und Sonnenscheindauer werden summiert, die übrigen Werte gemittelt.
     Schraffierte Balken mit * sind Teilsummen. Die Anzahl vorhandener Stunden steht im Tooltip und unter «Teilsummen» direkt am Diagramm.
     Ab 2018 zählt die um Mitternacht endende Stunde zur Summe des Vortags. Ältere Werte folgen wegen anderer Messintervalle dem Zeitstempel. Rauten im Winddiagramm stehen für wechselnde Windrichtung.
@@ -235,10 +234,6 @@ const hourFormat = new Intl.DateTimeFormat('de-CH', {
   timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', timeZoneName: 'shortOffset'
 });
-const monthFormat = new Intl.DateTimeFormat('de-CH', {
-  timeZone: 'UTC', year: 'numeric', month: 'short'
-});
-
 window.addEventListener('resize', () => charts.forEach(c => c.resize()));
 
 function parseMeteoDate(str) {
@@ -353,7 +348,7 @@ async function loadSelection() {
     }
     yearRows = [...unique.values()].sort((a, b) => a.dt - b.dt);
     renderAllCharts();
-    yearSlider.disabled = modeSelect.value === 'year' || Number(yearSlider.max) <= 0;
+    yearSlider.disabled = Number(yearSlider.max) <= 0;
     const latest = yearRows.findLast(row => row.day <= maxDay);
     badge.textContent = latest
       ? 'Letzter verfügbarer Messwert: ' + hourFormat.format(latest.dt)
@@ -436,7 +431,6 @@ function yearBounds() {
 
 function windowEnd(day) {
   const mode = modeSelect.value;
-  if (mode === 'year') return yearBounds().last;
   if (mode === 'week') return day + 6;
   const date = asDate(day);
   const year = date.getUTCFullYear();
@@ -466,17 +460,13 @@ function configureCalendar(year, preferredDay, allowPrevious = false) {
   const { first, last } = yearBounds();
   const min = allowPrevious ? Math.min(first, preferredDay) : first;
   let max = last;
-  while (mode !== 'year' && max > min && windowEnd(max) > last) max--;
-  yearSlider.hidden = mode === 'year';
-  document.querySelector('.zoom-dates').hidden = mode === 'year';
-  document.getElementById('zoomTitle').textContent = mode === 'year' ? 'Ganzes Winterjahr' : 'Zeitraum im Winterjahr verschieben';
+  while (max > min && windowEnd(max) > last) max--;
   yearSlider.dataset.first = min;
   yearSlider.max = max - min;
-  startDay = mode === 'year' ? first : Math.max(min, Math.min(max, preferredDay ?? max));
+  startDay = Math.max(min, Math.min(max, preferredDay ?? max));
   yearSlider.value = startDay - min;
   document.getElementById('yearSliderStart').textContent = dateFormat.format(asDate(min));
   document.getElementById('yearSliderEnd').textContent = dateFormat.format(asDate(last));
-  document.getElementById('detailLabel').hidden = mode === 'year';
   document.getElementById('detailTitle').textContent = mode === 'week' ? 'Kalenderwoche' : 'Startmonat';
 
   const options = [['', 'Datum wählen']];
@@ -507,9 +497,9 @@ function updateWindowLabel() {
   else detailSelect.value = '';
 }
 
-function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
+function baseOption(xData, yAxisConfig, seriesConfig, withLegend) {
   const visibleSeries = seriesConfig.filter(series => series.data.some(value => value !== null));
-  const showLegend = legendNames && visibleSeries.length > 1;
+  const showLegend = withLegend && visibleSeries.length > 1;
   return {
     backgroundColor: 'transparent',
     animation: false,
@@ -565,38 +555,32 @@ function swissMidnight(day) {
     ? midnightUtc - DAY / 12 : at23;
 }
 
-function aggregateHours(hours, start, end, monthly, totalHours = hours) {
+function aggregateHours(hours, start, end, totalHours = hours) {
   const fields = ['airTemp', 'soilTemp', 'snow', 'wind', 'humidity', 'pressure'];
-  const bucket = day => {
-    if (!monthly) return day;
-    const date = asDate(day);
-    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / DAY;
-  };
   const byPeriod = (records, getDay) => {
     const groups = new Map();
     for (const hour of records) {
       const day = getDay(hour);
       if (day < start || day > end) continue;
-      const key = bucket(day);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(hour);
+      if (!groups.has(day)) groups.set(day, []);
+      groups.get(day).push(hour);
     }
     return groups;
   };
   const groups = byPeriod(hours, hour => hour.day);
   const totals = byPeriod(totalHours, hour => hour.sumDay ?? hour.day);
   const rows = [];
-  for (let day = bucket(start); day <= end;) {
+  for (let day = start; day <= end; day++) {
     const date = asDate(day);
-    const next = monthly ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) / DAY : day + 1;
     const group = groups.get(day) ?? [];
     const summary = { dt: date, direction: null, variableDirection: false, coverage: {} };
     for (const field of fields) {
       const values = group.map(hour => hour[field]).filter(value => value !== null);
       const sum = values.reduce((total, value) => total + value, 0);
       summary[field] = values.length ? Number((sum / values.length).toFixed(2)) : null;
+      if (field === 'snow') summary.snowMax = values.length ? Math.max(...values) : null;
     }
-    const expected = (swissMidnight(next) - swissMidnight(day)) / (DAY / 24);
+    const expected = (swissMidnight(day + 1) - swissMidnight(day)) / (DAY / 24);
     for (const field of ['rain', 'sun']) {
       const values = (totals.get(day) ?? []).map(hour => hour[field]).filter(value => value !== null);
       const sum = values.reduce((total, value) => total + value, 0);
@@ -622,7 +606,6 @@ function aggregateHours(hours, start, end, monthly, totalHours = hours) {
       }
     }
     rows.push(summary);
-    day = next;
   }
   return rows;
 }
@@ -659,7 +642,8 @@ function windTooltip(option, rows) {
   return option;
 }
 
-function coverageTooltip(option, seriesName, unit) {
+function coverageTooltip(option, seriesName, unit, top) {
+  if (top !== undefined) option.grid.top = top;
   option.tooltip.triggerOn = 'mousemove|click';
   option.tooltip.confine = true;
   option.tooltip.formatter = params => {
@@ -698,12 +682,11 @@ function renderAllCharts() {
   const endDay = Math.min(windowEnd(startDay), yearBounds().last);
   const hours = yearRows.filter(row => row.day >= startDay && row.day <= endDay);
   const average = mode !== 'week';
-  const monthly = mode === 'year';
-  const filtered = average && yearRows.length ? aggregateHours(hours, startDay, endDay, monthly, yearRows) : hours;
+  const filtered = average && yearRows.length ? aggregateHours(hours, startDay, endDay, yearRows) : hours;
   updateWindowLabel();
   document.getElementById('rowCountInfo').textContent = !hours.length ? 'Keine Messwerte im Zeitraum' :
-    average ? `${monthly ? 'Monatswerte' : 'Tageswerte'} aus ${hours.length} Stundenwerten` : `${hours.length} Stundenwerte`;
-  const formatter = monthly ? monthFormat : average ? dateFormat : hourFormat;
+    average ? `Tageswerte aus ${hours.length} Stundenwerten` : `${hours.length} Stundenwerte`;
+  const formatter = average ? dateFormat : hourFormat;
   showPartialDetails(filtered, 'rain', 'mm', formatter);
   showPartialDetails(filtered, 'sun', 'min', formatter);
   const xData = filtered.map(row => formatter.format(row.dt));
@@ -716,22 +699,28 @@ function renderAllCharts() {
       { name: 'Lufttemperatur 2 m', type: 'line', showSymbol: false, smooth: true, data: filtered.map(r => r.airTemp), itemStyle: { color: '#38bdf8' } },
       { name: 'Bodentemperatur 5 cm', type: 'line', showSymbol: false, smooth: true, data: filtered.map(r => r.soilTemp), itemStyle: { color: '#f472b6' } }
     ],
-    ['Lufttemperatur 2 m', 'Bodentemperatur 5 cm']
+    true
   ));
 
   // 2. Niederschlag (mm) + Schneehöhe (cm) -> zwei Achsen
   setChart(1, coverageTooltip(baseOption(
     xData,
     [
-      { type: 'value', name: monthly ? 'mm/Monat' : average ? 'mm/Tag' : 'mm', nameTextStyle: { color: '#60a5fa' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#60a5fa', fontSize: 11 } },
+      { type: 'value', name: average ? 'mm/Tag' : 'mm', nameTextStyle: { color: '#60a5fa' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#60a5fa', fontSize: 11 } },
       { type: 'value', name: 'cm', nameTextStyle: { color: '#e2e8f0' }, splitLine: { show: false }, axisLabel: { color: '#e2e8f0', fontSize: 11 } }
     ],
     [
       { name: 'Niederschlag', type: 'bar', yAxisIndex: 0, data: filtered.map(row => totalPoint(row, 'rain')), itemStyle: { color: '#60a5fa' } },
-      { name: 'Schneehöhe', type: 'line', yAxisIndex: 1, showSymbol: false, smooth: true, data: filtered.map(r => r.snow), itemStyle: { color: '#e2e8f0' } }
+      { name: average ? 'Schnee · Mittel' : 'Schneehöhe', type: 'line', yAxisIndex: 1,
+        showSymbol: false, data: filtered.map(r => r.snow), itemStyle: { color: '#e2e8f0' } },
+      ...(average ? [{
+        name: 'Schnee · Maximum', type: 'line', yAxisIndex: 1, symbol: 'circle', symbolSize: 5,
+        data: filtered.map(r => r.snowMax), itemStyle: { color: '#f9a8d4' },
+        lineStyle: { type: 'dashed', width: 2 }
+      }] : [])
     ],
-    ['Niederschlag', 'Schneehöhe']
-  ), 'Niederschlag', 'mm'));
+    true
+  ), 'Niederschlag', 'mm', average ? 65 : undefined));
 
   // 3. Windrichtung als Punkte, damit der Übergang von 359° zu 0° sichtbar bleibt.
   const hasDirection = filtered.some(row => row.direction !== null);
@@ -753,13 +742,13 @@ function renderAllCharts() {
         symbolSize: 14, symbolOffset: [0, -7], data: filtered.map(r => r.variableDirection ? 0 : null),
         itemStyle: { color: '#fbbf24' }, tooltip: { valueFormatter: () => 'wechselnd' } }
     ],
-    ['Windgeschwindigkeit', 'Windrichtung', 'Wechselnd']
+    true
   ), filtered));
 
   // 4. Sonnenscheindauer
   setChart(3, coverageTooltip(baseOption(
     xData,
-    { type: 'value', name: monthly ? 'min/Monat' : average ? 'min/Tag' : 'min', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
+    { type: 'value', name: average ? 'min/Tag' : 'min', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
     [{ name: 'Sonnenscheindauer', type: 'bar', data: filtered.map(row => totalPoint(row, 'sun')), itemStyle: { color: '#fbbf24' } }]
   ), 'Sonnenscheindauer', 'min'));
 
