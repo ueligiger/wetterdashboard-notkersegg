@@ -189,7 +189,9 @@
   <div class="hint">
     Datenbasis: MeteoSchweiz-Stundenwerte ab Juli 1981, Schweizer Ortszeit.
     Woche: Stundenwerte. Monat und 3 Monate: Tageswerte. Jahr: Monatswerte.
-    Niederschlag und Sonnenscheindauer werden summiert, die übrigen Werte gemittelt. Bei fehlenden Stunden beruhen Summen und Mittel auf den verfügbaren Messungen.
+    Niederschlag und Sonnenscheindauer werden summiert, die übrigen Werte gemittelt.
+    Schraffierte Balken mit * sind Teilsummen; beim Antippen oder Überfahren erscheint die Zahl der vorhandenen Stunden.
+    Ab 2018 zählt die um Mitternacht endende Stunde zur Summe des Vortags. Ältere Werte folgen wegen anderer Messintervalle dem Zeitstempel.
   </div>
 </div>
 
@@ -319,15 +321,19 @@ async function loadSelection() {
       const utcDay = Math.floor(row.dt.getTime() / DAY);
       if (utcDay < minDay - 1 || utcDay > maxDay) continue;
       const day = swissDay(row.dt);
-      if (day >= minDay && day <= maxDay) unique.set(row.dt.getTime(), { ...row, day });
+      const sumDay = dayForTotal(row.dt, day);
+      if (day >= minDay && (day <= maxDay || sumDay <= maxDay)) {
+        unique.set(row.dt.getTime(), { ...row, day, sumDay });
+      }
     }
     yearRows = [...unique.values()].sort((a, b) => a.dt - b.dt);
     renderAllCharts();
     yearSlider.disabled = modeSelect.value === 'year' || Number(yearSlider.max) <= 0;
-    badge.textContent = yearRows.length
-      ? 'Letzter verfügbarer Messwert: ' + hourFormat.format(yearRows.at(-1).dt)
+    const latest = yearRows.findLast(row => row.day <= maxDay);
+    badge.textContent = latest
+      ? 'Letzter verfügbarer Messwert: ' + hourFormat.format(latest.dt)
       : 'Keine Messwerte für dieses Jahr verfügbar';
-    badge.style.color = yearRows.length ? '#22c55e' : '#fbbf24';
+    badge.style.color = latest ? '#22c55e' : '#fbbf24';
   } catch (error) {
     if (request.signal.aborted) return;
     badge.textContent = 'Daten konnten nicht geladen werden: ' + error.message;
@@ -516,33 +522,57 @@ function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
   };
 }
 
-function aggregateHours(hours, start, end, monthly) {
-  const fields = ['airTemp', 'soilTemp', 'rain', 'snow', 'wind', 'sun', 'humidity', 'pressure'];
-  const groups = new Map();
+function dayForTotal(timestamp, day) {
+  if (timestamp.getUTCFullYear() < 2018) return day;
+  // A timestamp at 00:00 Swiss time ends the previous day's final hour.
+  return Math.min(day, swissDay(new Date(timestamp.getTime() - 1)));
+}
+
+function swissMidnight(day) {
+  const midnightUtc = day * DAY;
+  // Since 1981, Zürich midnight is at 22:00 or 23:00 UTC on the previous date.
+  const at23 = midnightUtc - DAY / 24;
+  return swissDay(new Date(at23)) === day && swissDay(new Date(at23 - 1)) === day
+    ? midnightUtc - DAY / 12 : at23;
+}
+
+function aggregateHours(hours, start, end, monthly, totalHours = hours) {
+  const fields = ['airTemp', 'soilTemp', 'snow', 'wind', 'humidity', 'pressure'];
   const bucket = day => {
     if (!monthly) return day;
     const date = asDate(day);
     return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / DAY;
   };
-  for (const hour of hours) {
-    const key = bucket(hour.day);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(hour);
-  }
+  const byPeriod = (records, getDay) => {
+    const groups = new Map();
+    for (const hour of records) {
+      const day = getDay(hour);
+      if (day < start || day > end) continue;
+      const key = bucket(day);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(hour);
+    }
+    return groups;
+  };
+  const groups = byPeriod(hours, hour => hour.day);
+  const totals = byPeriod(totalHours, hour => hour.sumDay ?? hour.day);
   const rows = [];
   for (let day = bucket(start); day <= end;) {
+    const date = asDate(day);
+    const next = monthly ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) / DAY : day + 1;
     const group = groups.get(day) ?? [];
-    const summary = { dt: asDate(day), direction: null };
+    const summary = { dt: date, direction: null, coverage: {} };
     for (const field of fields) {
-      let sum = 0;
-      let count = 0;
-      for (const hour of group) {
-        if (hour[field] === null) continue;
-        sum += hour[field];
-        count++;
-      }
-      const total = field === 'rain' || field === 'sun';
-      summary[field] = count ? Number((total ? sum : sum / count).toFixed(2)) : null;
+      const values = group.map(hour => hour[field]).filter(value => value !== null);
+      const sum = values.reduce((total, value) => total + value, 0);
+      summary[field] = values.length ? Number((sum / values.length).toFixed(2)) : null;
+    }
+    const expected = (swissMidnight(next) - swissMidnight(day)) / (DAY / 24);
+    for (const field of ['rain', 'sun']) {
+      const values = (totals.get(day) ?? []).map(hour => hour[field]).filter(value => value !== null);
+      const sum = values.reduce((total, value) => total + value, 0);
+      summary[field] = values.length ? Number(sum.toFixed(2)) : null;
+      summary.coverage[field] = { measured: values.length, expected };
     }
 
     let sine = 0;
@@ -560,10 +590,41 @@ function aggregateHours(hours, start, end, monthly) {
       summary.direction = (Math.round(Math.atan2(sine, cosine) * 180 / Math.PI) + 360) % 360;
     }
     rows.push(summary);
-    const date = asDate(day);
-    day = monthly ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) / DAY : day + 1;
+    day = next;
   }
   return rows;
+}
+
+function totalPoint(row, field) {
+  const coverage = row.coverage?.[field];
+  if (!coverage || row[field] === null) return row[field];
+  const partial = coverage.measured < coverage.expected;
+  return {
+    value: row[field],
+    coverage,
+    ...(partial ? {
+      label: { show: true, position: 'top', formatter: '*', color: '#e2e8f0' },
+      itemStyle: { opacity: 0.7, decal: {
+        symbol: 'rect', color: 'rgba(15, 23, 42, 0.75)', dashArrayX: [1, 0],
+        dashArrayY: [3, 3], rotation: Math.PI / 4
+      } }
+    } : {})
+  };
+}
+
+function coverageTooltip(option, seriesName, unit) {
+  option.tooltip.formatter = params => {
+    const points = Array.isArray(params) ? params : [params];
+    return [points[0]?.axisValueLabel ?? '', ...points.map(point => {
+      const coverage = point.data?.coverage;
+      const available = coverage ? ` · ${coverage.measured} von ${coverage.expected} Stunden` : '';
+      const partial = coverage && coverage.measured < coverage.expected ? ' (Teilsumme)' : '';
+      const value = point.value == null ? 'Keine Messung' : point.value + ' ' +
+        (point.seriesName === seriesName ? unit : 'cm');
+      return `${point.marker}${point.seriesName}: ${value}${available}${partial}`;
+    })].join('<br>');
+  };
+  return option;
 }
 
 function renderAllCharts() {
@@ -572,7 +633,7 @@ function renderAllCharts() {
   const hours = yearRows.filter(row => row.day >= startDay && row.day <= endDay);
   const average = mode !== 'week';
   const monthly = mode === 'year';
-  const filtered = average && hours.length ? aggregateHours(hours, startDay, endDay, monthly) : hours;
+  const filtered = average && yearRows.length ? aggregateHours(hours, startDay, endDay, monthly, yearRows) : hours;
   updateWindowLabel();
   document.getElementById('rowCountInfo').textContent = !hours.length ? 'Keine Messwerte im Zeitraum' :
     average ? `${monthly ? 'Monatswerte' : 'Tageswerte'} aus ${hours.length} Stundenwerten` : `${hours.length} Stundenwerte`;
@@ -591,18 +652,18 @@ function renderAllCharts() {
   ));
 
   // 2. Niederschlag (mm) + Schneehöhe (cm) -> zwei Achsen
-  setChart(1, baseOption(
+  setChart(1, coverageTooltip(baseOption(
     xData,
     [
       { type: 'value', name: monthly ? 'mm/Monat' : average ? 'mm/Tag' : 'mm', nameTextStyle: { color: '#60a5fa' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#60a5fa', fontSize: 11 } },
       { type: 'value', name: 'cm', nameTextStyle: { color: '#e2e8f0' }, splitLine: { show: false }, axisLabel: { color: '#e2e8f0', fontSize: 11 } }
     ],
     [
-      { name: 'Niederschlag', type: 'bar', yAxisIndex: 0, data: filtered.map(r => r.rain), itemStyle: { color: '#60a5fa' } },
+      { name: 'Niederschlag', type: 'bar', yAxisIndex: 0, data: filtered.map(row => totalPoint(row, 'rain')), itemStyle: { color: '#60a5fa' } },
       { name: 'Schneehöhe', type: 'line', yAxisIndex: 1, showSymbol: false, smooth: true, data: filtered.map(r => r.snow), itemStyle: { color: '#e2e8f0' } }
     ],
     ['Niederschlag', 'Schneehöhe']
-  ));
+  ), 'Niederschlag', 'mm'));
 
   // 3. Windrichtung als Punkte, damit der Übergang von 359° zu 0° sichtbar bleibt.
   const hasDirection = filtered.some(row => row.direction !== null);
@@ -625,11 +686,11 @@ function renderAllCharts() {
   ));
 
   // 4. Sonnenscheindauer
-  setChart(3, baseOption(
+  setChart(3, coverageTooltip(baseOption(
     xData,
     { type: 'value', name: monthly ? 'min/Monat' : average ? 'min/Tag' : 'min', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
-    [{ name: 'Sonnenscheindauer', type: 'bar', data: filtered.map(r => r.sun), itemStyle: { color: '#fbbf24' } }]
-  ));
+    [{ name: 'Sonnenscheindauer', type: 'bar', data: filtered.map(row => totalPoint(row, 'sun')), itemStyle: { color: '#fbbf24' } }]
+  ), 'Sonnenscheindauer', 'min'));
 
   // 5. Relative Luftfeuchtigkeit
   setChart(4, baseOption(
