@@ -29,9 +29,12 @@ Für eine lokale Vorschau im Projektordner `python3 -m http.server 8000` ausfüh
 
 Die Stundenwerte werden in Schweizer Ortszeit angezeigt. Tages- und Monatswerte behalten das Quelldatum. Die Ladeanzeige meldet den jüngsten Messzeitpunkt im gewählten Datensatz. MeteoSchweiz aktualisiert die Dateien für das aktuelle Jahr täglich.
 
-Der Regler im ersten Diagramm steuert den sichtbaren Zeitraum aller sechs Diagramme. Fehlende Messwerte bleiben leer. Bei Monatswerten steht keine Schneehöhe zur Verfügung.
+Die Standardansicht verbindet das Tagesarchiv ab 1864 mit der Datei für das laufende Jahr. In der Kalenderwahl stehen Jahr, Monat und ISO-Kalenderwoche zur Verfügung. Bei Monatswerten sind Jahr und Monat auswählbar. Die Stundenansicht verwendet die Datei für das laufende Jahr.
+
+Der Regler unter der Datenauswahl steuert alle sechs Diagramme. Die beiden Griffe verändern den Anfang und das Ende des sichtbaren Ausschnitts. Fehlende Messwerte bleiben leer. Bei Monatswerten steht keine Schneehöhe zur Verfügung.
 
 ## Quellen
 
+- [MeteoSchweiz Open Data: Datendateien der Station STG](https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-smn/items/stg)
 - [MeteoSchweiz: Datenformat und Aktualisierung](https://opendatadocs.meteoswiss.ch/de/general/download)
 - [GitHub Pages mit GitHub Actions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)

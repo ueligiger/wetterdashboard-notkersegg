@@ -42,9 +42,6 @@
       border: 1px solid var(--border);
     }
     .controls {
-      position: sticky;
-      top: 10px;
-      z-index: 20;
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
@@ -56,39 +53,47 @@
       margin-bottom: 18px;
       align-items: center;
     }
-    .btn-group {
-      display: inline-flex;
-      background: var(--bg);
-      border-radius: 8px;
-      padding: 3px;
-      border: 1px solid var(--border);
-    }
     button, select {
-      background: transparent;
-      color: var(--text);
-      border: none;
-      padding: 7px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 0.85rem;
-    }
-    select, .nav-btn {
+      min-height: 44px;
+      max-width: 100%;
       background: var(--bg);
+      color: var(--text);
       border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font: inherit;
+      cursor: pointer;
     }
-    .btn-group button.active {
-      background: var(--accent);
-      color: #0f172a;
-      font-weight: 600;
+    button:disabled, select:disabled { opacity: 0.45; cursor: default; }
+    button:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--accent); }
+    .controls label { display: grid; gap: 4px; font-size: 0.85rem; }
+    .zoom-panel { width: 100%; min-width: 0; border-top: 1px solid var(--border); padding-top: 10px; }
+    .zoom-header { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+    .zoom-track { position: relative; height: 48px; margin-inline: 2px; }
+    .zoom-track::before {
+      content: ''; position: absolute; inset: 20px 22px; border-radius: 8px;
+      background: linear-gradient(to right, #475569 var(--start, 0%), var(--accent) var(--start, 0%),
+        var(--accent) var(--end, 100%), #475569 var(--end, 100%));
     }
-    button:disabled { opacity: 0.45; cursor: default; }
-    .nav-btn:hover, select:hover { border-color: var(--accent); }
-    .period-label {
-      font-weight: 600;
-      min-width: 160px;
-      text-align: center;
-      font-size: 0.9rem;
+    .zoom-track input {
+      appearance: none; position: absolute; inset: 0; width: 100%; height: 48px;
+      margin: 0; background: transparent; pointer-events: none;
     }
+    .zoom-track input::-webkit-slider-thumb {
+      appearance: none; pointer-events: auto; cursor: grab; width: 44px; height: 44px;
+      border: 3px solid var(--card); border-radius: 12px; background: #7dd3fc; touch-action: none;
+    }
+    .zoom-track input::-moz-range-thumb {
+      pointer-events: auto; cursor: grab; width: 38px; height: 38px;
+      border: 3px solid var(--card); border-radius: 12px; background: #7dd3fc; touch-action: none;
+    }
+    .zoom-track input:focus-visible { outline: 2px solid var(--accent); border-radius: 10px; z-index: 2; }
+    .zoom-track input:disabled { opacity: 0.4; }
+    .zoom-track input:disabled::-webkit-slider-thumb { pointer-events: none; }
+    .zoom-track input:disabled::-moz-range-thumb { pointer-events: none; }
+    .zoom-dates { display: flex; justify-content: space-between; gap: 12px; font-size: 0.8rem; color: var(--muted); }
+    .zoom-dates span:last-child { text-align: right; }
+    [hidden] { display: none !important; }
     .meta-info {
       margin-left: auto;
       color: var(--muted);
@@ -101,7 +106,6 @@
     }
     @media (max-width: 960px) {
       .grid-charts { grid-template-columns: minmax(0, 1fr); }
-      .controls { position: static; }
     }
     .chart-card {
       min-width: 0;
@@ -137,35 +141,42 @@
   </header>
 
   <div class="controls">
-    <div class="btn-group" id="granularityGroup">
-      <button data-mode="year">Jahr</button>
-      <button data-mode="month" class="active">Monat</button>
-      <button data-mode="week">Woche</button>
-      <button data-mode="all">Gesamt</button>
-    </div>
-
-    <div style="display:flex; align-items:center; gap:6px;">
-      <button class="nav-btn" id="prevBtn" title="Vorheriger Zeitraum">◀</button>
-      <span class="period-label" id="periodLabel">–</span>
-      <button class="nav-btn" id="nextBtn" title="Nächster Zeitraum">▶</button>
-    </div>
-
-    <select id="datasetSelect" title="Datensatz wählen">
-      <option value="https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_h_recent.csv" selected>Stundenwerte (Aktuelles Jahr)</option>
-      <option value="https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_d_recent.csv">Tageswerte (Aktuelles Jahr)</option>
-      <option value="https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_d_historical.csv">Tageswerte (Historisch)</option>
-      <option value="https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_m.csv">Monatswerte (Alle Jahre)</option>
-    </select>
-
-    <button class="nav-btn" id="resetZoomBtn">Zoom zurücksetzen</button>
+    <label>Messwerte
+      <select id="datasetSelect">
+        <option value="d">Tageswerte · alle Jahre</option>
+        <option value="h">Stundenwerte · aktuelles Jahr</option>
+        <option value="m">Monatswerte · alle Jahre</option>
+      </select>
+    </label>
+    <label>Zeitraum
+      <select id="modeSelect">
+        <option value="year">Jahr</option>
+        <option value="month" selected>Monat</option>
+        <option value="week">Kalenderwoche</option>
+      </select>
+    </label>
+    <label>Jahr <select id="yearSelect" disabled></select></label>
+    <label id="detailLabel"><span id="detailTitle">Monat</span>
+      <select id="detailSelect" disabled></select>
+    </label>
     <span class="meta-info" id="rowCountInfo"></span>
+    <div class="zoom-panel">
+      <div class="zoom-header">
+        <strong id="zoomTitle">Zoom für alle Diagramme</strong>
+        <button id="resetZoomBtn" disabled>Zurücksetzen</button>
+      </div>
+      <div id="zoomTrack" class="zoom-track" role="group" aria-labelledby="zoomTitle">
+        <input type="range" id="zoomStart" aria-label="Zoom: Start" min="0" max="100" value="0" disabled>
+        <input type="range" id="zoomEnd" aria-label="Zoom: Ende" min="0" max="100" value="100" disabled>
+      </div>
+      <div class="zoom-dates"><span id="zoomStartDate"></span><span id="zoomEndDate"></span></div>
+    </div>
   </div>
 
   <div class="grid-charts">
     <div class="chart-card">
       <div class="chart-title">1. Lufttemperatur (2 m) &amp; Bodentemperatur (5 cm)</div>
       <div id="chart1" class="chart-box"></div>
-      <div class="hint" style="margin-top: 0">Zoom für alle sechs Diagramme</div>
     </div>
     <div class="chart-card">
       <div class="chart-title">2. Niederschlag &amp; Schneehöhe</div>
@@ -190,7 +201,7 @@
   </div>
 
   <div class="hint">
-    Der Zoomregler unter dem ersten Diagramm steuert alle sechs Diagramme. Stundenwerte erscheinen in Schweizer Ortszeit. MeteoSchweiz aktualisiert die Stunden- und Tagesdateien für das aktuelle Jahr täglich. Tages- und Monatswerte behalten das Datum der Quelle. Monatswerte enthalten keine Schneehöhe.
+    Stundenwerte erscheinen in Schweizer Ortszeit. MeteoSchweiz aktualisiert die Stunden- und Tagesdateien für das aktuelle Jahr täglich. Tages- und Monatswerte behalten das Datum der Quelle. Monatswerte enthalten keine Schneehöhe.
   </div>
 </div>
 
@@ -200,10 +211,19 @@ const charts = CHART_IDS.map(id => echarts.init(document.getElementById(id)));
 
 let rawRows = [];
 let mode = 'month';
-let periods = [];
-let currentPeriodIdx = 0;
+let periods = new Map();
+let zoomLabels = [];
+const dataCache = new Map();
+const CSV_ROOT = 'https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_';
+const sources = { d: ['d_historical', 'd_recent'], h: ['h_recent'], m: ['m'] };
+const datasetSelect = document.getElementById('datasetSelect');
+const modeSelect = document.getElementById('modeSelect');
+const yearSelect = document.getElementById('yearSelect');
+const detailSelect = document.getElementById('detailSelect');
+const zoomStart = document.getElementById('zoomStart');
+const zoomEnd = document.getElementById('zoomEnd');
 let activeRequest;
-let datasetKind = 'h';
+let datasetKind = 'd';
 const swissCalendar = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit'
 });
@@ -249,7 +269,18 @@ function findColumn(headers, candidates) {
   return -1;
 }
 
-async function loadCsv(url) {
+async function fetchRows(source, signal) {
+  if (dataCache.has(source)) return dataCache.get(source);
+  const response = await fetch(CSV_ROOT + source + '.csv', { signal });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const csv = new TextDecoder('windows-1252').decode(await response.arrayBuffer());
+  const records = parseCsv(csv);
+  dataCache.set(source, records);
+  return records;
+}
+
+async function loadDataset(kind) {
+  const selectedDate = selectedRows()?.at(-1)?.dt;
   activeRequest?.abort();
   const request = new AbortController();
   activeRequest = request;
@@ -258,20 +289,18 @@ async function loadCsv(url) {
   badge.style.color = '#fbbf24';
 
   rawRows = [];
-  charts.forEach(chart => chart.clear());
-  buildPeriods();
+  datasetKind = kind;
+  modeSelect.querySelector('[value="week"]').disabled = kind === 'm';
+  if (kind === 'm' && modeSelect.value === 'week') modeSelect.value = 'year';
+  updateCalendar();
   renderAllCharts();
 
   try {
-    const response = await fetch(url, { signal: request.signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const csvText = new TextDecoder('windows-1252').decode(await response.arrayBuffer());
+    const batches = await Promise.all(sources[kind].map(source => fetchRows(source, request.signal)));
     if (request.signal.aborted) return;
-    const loaded = parseCsv(csvText);
-    datasetKind = url.match(/_stg_([hdm])(?:_|\.)/)[1];
-    rawRows = loaded;
-    buildPeriods();
-    currentZoom = { start: 0, end: 100 };
+    const unique = new Map(batches.flat().map(row => [row.dt.getTime(), row]));
+    rawRows = Array.from(unique.values()).sort((a, b) => a.dt - b.dt);
+    updateCalendar(selectedDate);
     renderAllCharts();
     badge.textContent = 'Letzter Messwert im Datensatz: ' +
       formatters[datasetKind].format(rawRows.at(-1).dt);
@@ -336,7 +365,6 @@ function parseCsv(csvText) {
 }
 
 function getPeriodKey(dt, m) {
-  if (m === 'all') return 'Gesamter Zeitraum';
   let date = dt.toISOString().slice(0, 10);
   if (datasetKind === 'h') {
     const parts = Object.fromEntries(swissCalendar.formatToParts(dt).map(part => [part.type, part.value]));
@@ -347,11 +375,48 @@ function getPeriodKey(dt, m) {
   return getISOWeek(new Date(date + 'T00:00:00Z'));
 }
 
-function buildPeriods() {
-  const set = new Set();
-  rawRows.forEach(r => set.add(getPeriodKey(r.dt, mode)));
-  periods = Array.from(set).sort();
-  currentPeriodIdx = Math.max(0, periods.length - 1);
+function selectedRows() {
+  return periods.get(mode === 'year' ? yearSelect.value : detailSelect.value);
+}
+
+function replaceOptions(select, choices, preferred) {
+  select.replaceChildren(...choices.map(([value, label]) => new Option(label, value)));
+  select.disabled = !choices.length;
+  if (choices.some(([value]) => value === preferred)) select.value = preferred;
+}
+
+function updateCalendar(preferredDate) {
+  mode = modeSelect.value;
+  periods = new Map();
+  for (const row of rawRows) {
+    const key = getPeriodKey(row.dt, mode);
+    if (!periods.has(key)) periods.set(key, []);
+    periods.get(key).push(row);
+  }
+  const preferred = preferredDate && getPeriodKey(preferredDate, mode);
+  const years = [...new Set([...periods.keys()].map(key => key.slice(0, 4)))].reverse();
+  replaceOptions(yearSelect, years.map(year => [year, year]), preferred?.slice(0, 4));
+  updateDetails(preferred);
+}
+
+const monthName = new Intl.DateTimeFormat('de-CH', { month: 'long', timeZone: 'UTC' });
+const shortDate = new Intl.DateTimeFormat('de-CH', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+
+function calendarLabel(key) {
+  if (mode === 'month') return monthName.format(new Date(key + '-01T00:00:00Z'));
+  const year = Number(key.slice(0, 4));
+  const week = Number(key.slice(-2));
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const start = new Date(Date.UTC(year, 0, 4 - (jan4.getUTCDay() + 6) % 7 + (week - 1) * 7));
+  const end = new Date(start.getTime() + 6 * 86400000);
+  return `KW ${week} · ${shortDate.format(start)}–${shortDate.format(end)}`;
+}
+
+function updateDetails(preferred) {
+  document.getElementById('detailLabel').hidden = mode === 'year';
+  document.getElementById('detailTitle').textContent = mode === 'week' ? 'Kalenderwoche' : 'Monat';
+  const keys = mode === 'year' ? [] : [...periods.keys()].filter(key => key.startsWith(yearSelect.value));
+  replaceOptions(detailSelect, keys.reverse().map(key => [key, calendarLabel(key)]), preferred);
 }
 
 function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
@@ -373,8 +438,8 @@ function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
     grid: {
       left: 52,
       right: 52,
-      top: 38,
-      bottom: 86
+      top: showLegend ? 49 : 38,
+      bottom: 50
     },
     xAxis: {
       type: 'category',
@@ -386,23 +451,7 @@ function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
       }
     },
     yAxis: yAxisConfig,
-    dataZoom: [
-      { type: 'inside', disabled: true, ...currentZoom },
-      {
-        type: 'slider',
-        start: currentZoom.start,
-        end: currentZoom.end,
-        height: 32,
-        bottom: 10,
-        handleSize: '115%',
-        handleIcon: 'path://M0 3Q0 0 3 0H11Q14 0 14 3V33Q14 36 11 36H3Q0 36 0 33Z',
-        handleStyle: { color: '#7dd3fc', borderColor: '#0f172a', borderWidth: 1 },
-        showDetail: false,
-        borderColor: '#334155',
-        fillerColor: 'rgba(56, 189, 248, 0.2)',
-        textStyle: { color: '#94a3b8', fontSize: 10 }
-      }
-    ],
+    dataZoom: [{ type: 'inside', disabled: true, ...currentZoom }],
     graphic: visibleSeries.length ? [] : [{
       type: 'text', left: 'center', top: 'middle', silent: true,
       style: { text: 'Keine Messwerte in diesem Zeitraum', fill: '#94a3b8' }
@@ -416,24 +465,17 @@ function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
 }
 
 function renderAllCharts() {
-  document.getElementById('prevBtn').disabled = currentPeriodIdx <= 0;
-  document.getElementById('nextBtn').disabled = currentPeriodIdx >= periods.length - 1;
-  document.getElementById('resetZoomBtn').disabled = !rawRows.length;
-  if (!rawRows.length) {
-    document.getElementById('periodLabel').textContent = '–';
-    document.getElementById('rowCountInfo').textContent = '';
+  const filtered = selectedRows() ?? [];
+  zoomLabels = filtered.map(row => formatters[datasetKind].format(row.dt));
+  zoomStart.value = 0;
+  zoomEnd.value = 100;
+  updateZoom();
+  document.getElementById('rowCountInfo').textContent = filtered.length ? `${filtered.length} Messpunkte` : '';
+  if (!filtered.length) {
+    charts.forEach(chart => chart.clear());
     return;
   }
-  const activeKey = periods[currentPeriodIdx];
-  document.getElementById('periodLabel').textContent = activeKey;
-
-  const filtered = mode === 'all'
-    ? rawRows
-    : rawRows.filter(r => getPeriodKey(r.dt, mode) === activeKey);
-
-  document.getElementById('rowCountInfo').textContent = `${filtered.length} Messpunkte`;
-
-  const xData = filtered.map(row => formatters[datasetKind].format(row.dt));
+  const xData = zoomLabels;
 
   // 1. Lufttemperatur (2 m) + Bodentemperatur (5 cm) -> gleiche °C-Achse
   setChart(0, baseOption(
@@ -491,63 +533,52 @@ function renderAllCharts() {
 }
 
 function setChart(index, options) {
-  if (index !== 0) {
-    options.dataZoom.pop();
-    options.grid.bottom = 50;
-  }
   charts[index].setOption(options, true);
 }
 
-function applyZoom(targets) {
-  targets.forEach(chart => chart.dispatchAction({
+function updateZoom(changed) {
+  let start = Number(zoomStart.value);
+  let end = Number(zoomEnd.value);
+  if (end - start < 5) {
+    if (changed === zoomStart) zoomStart.value = start = end - 5;
+    else zoomEnd.value = end = start + 5;
+  }
+  currentZoom = { start, end };
+  const disabled = zoomLabels.length < 2;
+  zoomStart.disabled = zoomEnd.disabled = document.getElementById('resetZoomBtn').disabled = disabled;
+  const track = document.getElementById('zoomTrack');
+  track.style.setProperty('--start', start + '%');
+  track.style.setProperty('--end', end + '%');
+  for (const [input, output] of [[zoomStart, 'zoomStartDate'], [zoomEnd, 'zoomEndDate']]) {
+    const label = zoomLabels[Math.round(Number(input.value) * (zoomLabels.length - 1) / 100)] ?? '';
+    document.getElementById(output).textContent = label;
+    input.setAttribute('aria-valuetext', label);
+  }
+  if (changed) charts.forEach(chart => chart.dispatchAction({
     type: 'dataZoom', ...currentZoom
   }, { silent: true }));
 }
 
-charts[0].on('datazoom', event => {
-  const zoom = event.batch?.[0] ?? event;
-  const slider = charts[0].getOption().dataZoom[1];
-  currentZoom = { start: zoom.start ?? slider.start, end: zoom.end ?? slider.end };
-  applyZoom(charts.slice(1));
+modeSelect.addEventListener('change', () => {
+  updateCalendar(selectedRows()?.at(-1)?.dt);
+  renderAllCharts();
 });
-
-document.querySelectorAll('#granularityGroup button').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('#granularityGroup button').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    mode = btn.dataset.mode;
-    buildPeriods();
-    currentZoom = { start: 0, end: 100 };
-    renderAllCharts();
-  });
+yearSelect.addEventListener('change', () => {
+  const detail = detailSelect.value.slice(4);
+  updateDetails(yearSelect.value + detail);
+  renderAllCharts();
 });
-
-document.getElementById('prevBtn').addEventListener('click', () => {
-  if (currentPeriodIdx > 0) {
-    currentPeriodIdx--;
-    currentZoom = { start: 0, end: 100 };
-    renderAllCharts();
-  }
-});
-
-document.getElementById('nextBtn').addEventListener('click', () => {
-  if (currentPeriodIdx < periods.length - 1) {
-    currentPeriodIdx++;
-    currentZoom = { start: 0, end: 100 };
-    renderAllCharts();
-  }
-});
-
-document.getElementById('datasetSelect').addEventListener('change', (e) => {
-  loadCsv(e.target.value);
-});
-
+detailSelect.addEventListener('change', renderAllCharts);
+datasetSelect.addEventListener('change', () => loadDataset(datasetSelect.value));
+zoomStart.addEventListener('input', () => updateZoom(zoomStart));
+zoomEnd.addEventListener('input', () => updateZoom(zoomEnd));
 document.getElementById('resetZoomBtn').addEventListener('click', () => {
-  currentZoom = { start: 0, end: 100 };
-  applyZoom(charts);
+  zoomStart.value = 0;
+  zoomEnd.value = 100;
+  updateZoom(zoomStart);
 });
 
-loadCsv(document.getElementById('datasetSelect').value);
+loadDataset(datasetSelect.value);
 </script>
 </body>
 </html>
