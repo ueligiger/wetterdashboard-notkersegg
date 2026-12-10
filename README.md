@@ -25,14 +25,11 @@ Das lokale Speichern allein ändert die öffentliche Website noch nicht. Falls a
 
 Für eine lokale Vorschau im Projektordner `python3 -m http.server 8000` ausführen und `http://localhost:8000` öffnen. Mit `Ctrl+C` den Server beenden.
 
-## Bekannte Punkte aus der Erstprüfung
+## Messdaten und Zoom
 
-- Die Tages- und Monatsspalten der Bodentemperatur müssen auf `tso005d0` bzw. `tso005m0` korrigiert werden; die tägliche Schneehöhe heisst `htoautd0`.
-- MeteoSchweiz-Zeitstempel sind UTC; der aktuelle Parser interpretiert sie als lokale Zeit.
-- HTTP-Status und CSV-Inhalt werden noch nicht ausreichend validiert.
-- Die Anzeige „Live-Daten aktiv“ ist ungenau: `recent`-Daten reichen bis gestern, und die Website lädt nicht automatisch nach.
+Die Stundenwerte werden in Schweizer Ortszeit angezeigt. Tages- und Monatswerte behalten das Quelldatum. Die Ladeanzeige meldet den jüngsten Messzeitpunkt im gewählten Datensatz. MeteoSchweiz aktualisiert die Dateien für das aktuelle Jahr täglich.
 
-Diese fachlichen Änderungen sind unabhängig von der Hosting-Einrichtung.
+Der Regler im ersten Diagramm steuert den sichtbaren Zeitraum aller sechs Diagramme. Fehlende Messwerte bleiben leer. Bei Monatswerten steht keine Schneehöhe zur Verfügung.
 
 ## Quellen
 
