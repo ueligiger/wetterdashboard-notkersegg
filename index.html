@@ -170,16 +170,16 @@
 
   <div class="grid-charts">
     <div class="chart-card">
-      <div class="chart-title">1. Lufttemperatur (2 m) &amp; Bodentemperatur (5 cm)</div>
-      <div id="chart1" class="chart-box"></div>
-    </div>
-    <div class="chart-card">
-      <div class="chart-title">2. Niederschlag &amp; Schneehöhe</div>
+      <div class="chart-title">1. Niederschlag &amp; Schneehöhe</div>
       <div id="chart2" class="chart-box"></div>
       <details id="rainPartials" class="partial-details" hidden>
         <summary>Teilsummen anzeigen</summary>
         <ul></ul>
       </details>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">2. Lufttemperatur (2 m) &amp; Bodentemperatur (5 cm)</div>
+      <div id="chart1" class="chart-box"></div>
     </div>
     <div class="chart-card">
       <div class="chart-title">3. Windgeschwindigkeit &amp; Windrichtung</div>
@@ -644,6 +644,21 @@ function totalPoint(row, field) {
   };
 }
 
+function windTooltip(option, rows) {
+  option.tooltip.triggerOn = 'mousemove|click';
+  option.tooltip.confine = true;
+  option.tooltip.formatter = params => {
+    const point = (Array.isArray(params) ? params : [params])[0];
+    if (!point) return '';
+    const row = rows[point.dataIndex];
+    const speed = row.wind === null ? 'Keine Messung' : `${row.wind} km/h`;
+    const direction = row.variableDirection ? 'wechselnd' :
+      row.direction === null ? 'Keine Messung' : `${row.direction}°`;
+    return `${point.axisValueLabel}<br>Windgeschwindigkeit: ${speed}<br>Windrichtung: ${direction}`;
+  };
+  return option;
+}
+
 function coverageTooltip(option, seriesName, unit) {
   option.tooltip.triggerOn = 'mousemove|click';
   option.tooltip.confine = true;
@@ -722,7 +737,7 @@ function renderAllCharts() {
   const hasDirection = filtered.some(row => row.direction !== null);
   const speedAxis = { type: 'value', name: 'km/h', nameTextStyle: { color: '#94a3b8' },
     splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } };
-  setChart(2, baseOption(
+  setChart(2, windTooltip(baseOption(
     xData,
     hasDirection ? [speedAxis, {
       type: 'value', min: 0, max: 360, interval: 90, splitLine: { show: false },
@@ -735,11 +750,11 @@ function renderAllCharts() {
         data: filtered.map(r => r.direction), itemStyle: { color: '#f9a8d4' },
         tooltip: { valueFormatter: value => value + '°' } },
       { name: 'Wechselnd', type: 'scatter', yAxisIndex: 0, symbol: 'diamond',
-        symbolSize: 10, data: filtered.map(r => r.variableDirection ? 0 : null),
+        symbolSize: 14, symbolOffset: [0, -7], data: filtered.map(r => r.variableDirection ? 0 : null),
         itemStyle: { color: '#fbbf24' }, tooltip: { valueFormatter: () => 'wechselnd' } }
     ],
     ['Windgeschwindigkeit', 'Windrichtung', 'Wechselnd']
-  ));
+  ), filtered));
 
   // 4. Sonnenscheindauer
   setChart(3, coverageTooltip(baseOption(
