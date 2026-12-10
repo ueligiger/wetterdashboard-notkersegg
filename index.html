@@ -134,17 +134,11 @@
   </header>
 
   <div class="controls">
-    <label>Messwerte
-      <select id="datasetSelect">
-        <option value="h" selected>Stundenwerte · ab Juli 1981</option>
-        <option value="d">Tageswerte · ab 1864</option>
-        <option value="m">Monatswerte · alle Jahre</option>
-      </select>
-    </label>
     <label>Zeitraum
       <select id="modeSelect">
         <option value="year">Jahr</option>
         <option value="month">Monat</option>
+        <option value="quarter">3 Monate</option>
         <option value="week" selected>Woche</option>
       </select>
     </label>
@@ -193,7 +187,9 @@
   </div>
 
   <div class="hint">
-    Stundenwerte erscheinen in Schweizer Ortszeit. MeteoSchweiz aktualisiert die Stunden- und Tagesdateien für das aktuelle Jahr täglich. Tages- und Monatswerte behalten das Datum der Quelle. Monatswerte enthalten weder Schneehöhe noch Windrichtung.
+    Datenbasis: MeteoSchweiz-Stundenwerte ab Juli 1981, Schweizer Ortszeit.
+    Woche: Stundenwerte. Monat und 3 Monate: Tagesmittel. Jahr: Monatsmittel.
+    Fehlende Stunden werden beim Mitteln ausgelassen. Niederschlag und Sonnenschein sind Mittel pro Stunde, keine Summen.
   </div>
 </div>
 
@@ -203,14 +199,12 @@ const charts = CHART_IDS.map(id => echarts.init(document.getElementById(id)));
 
 let yearRows = [];
 let activeRequest;
-let datasetKind = 'h';
 let startDay;
 let renderFrame;
 const DAY = 86400000;
 const FIRST_HOUR_DAY = Date.UTC(1981, 6, 15) / DAY;
 const dataCache = new Map();
 const CSV_ROOT = 'https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_';
-const datasetSelect = document.getElementById('datasetSelect');
 const modeSelect = document.getElementById('modeSelect');
 const yearSelect = document.getElementById('yearSelect');
 const detailSelect = document.getElementById('detailSelect');
@@ -218,19 +212,13 @@ const yearSlider = document.getElementById('yearSlider');
 const swissCalendar = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit'
 });
-const formatters = {
-  h: new Intl.DateTimeFormat('de-CH', {
-    timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', timeZoneName: 'shortOffset'
-  }),
-  d: new Intl.DateTimeFormat('de-CH', {
-    timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit'
-  }),
-  m: new Intl.DateTimeFormat('de-CH', {
-    timeZone: 'UTC', year: 'numeric', month: 'short'
-  })
-};
-
+const hourFormat = new Intl.DateTimeFormat('de-CH', {
+  timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', timeZoneName: 'shortOffset'
+});
+const monthFormat = new Intl.DateTimeFormat('de-CH', {
+  timeZone: 'UTC', year: 'numeric', month: 'short'
+});
 
 window.addEventListener('resize', () => charts.forEach(c => c.resize()));
 
@@ -310,7 +298,6 @@ async function loadSelection() {
   badge.style.color = '#fbbf24';
   const year = Number(yearSelect.value);
   const currentYear = calendarYear(today());
-  const kind = datasetSelect.value;
   const minDay = Math.min(yearBounds().first, startDay);
   const maxDay = yearBounds().last;
   yearRows = [];
@@ -320,30 +307,25 @@ async function loadSelection() {
   updateWindowLabel();
 
   try {
-    let rows;
-    if (kind === 'h') {
-      const requested = hourlyRows(year, currentYear, request.signal);
-      const crossesYear = calendarYear(minDay) < year;
-      // The final UTC hour of the previous year belongs to 1 January in Switzerland.
-      const needsPrevious = year > 1981 && (crossesYear || year % 10 === 0 || year === currentYear);
-      const previous = needsPrevious ? hourlyRows(year - 1, currentYear, request.signal) : [];
-      rows = (await Promise.all([previous, requested])).flat();
-    } else {
-      rows = await fetchRows(kind === 'm' ? 'm' : year < currentYear ? 'd_historical' : 'd_recent', request.signal);
-    }
+    const requested = hourlyRows(year, currentYear, request.signal);
+    const crossesYear = calendarYear(minDay) < year;
+    // The final UTC hour of the previous year belongs to 1 January in Switzerland.
+    const needsPrevious = year > 1981 && (crossesYear || year % 10 === 0 || year === currentYear);
+    const previous = needsPrevious ? hourlyRows(year - 1, currentYear, request.signal) : [];
+    const rows = (await Promise.all([previous, requested])).flat();
     if (request.signal.aborted) return;
     const unique = new Map();
     for (const row of rows) {
       const utcDay = Math.floor(row.dt.getTime() / DAY);
       if (utcDay < minDay - 1 || utcDay > maxDay) continue;
-      const day = kind === 'h' ? swissDay(row.dt) : utcDay;
+      const day = swissDay(row.dt);
       if (day >= minDay && day <= maxDay) unique.set(row.dt.getTime(), { ...row, day });
     }
     yearRows = [...unique.values()].sort((a, b) => a.dt - b.dt);
     renderAllCharts();
     yearSlider.disabled = modeSelect.value === 'year' || Number(yearSlider.max) <= 0;
     badge.textContent = yearRows.length
-      ? 'Letzter verfügbarer Messwert: ' + formatters[kind].format(yearRows.at(-1).dt)
+      ? 'Letzter verfügbarer Messwert: ' + hourFormat.format(yearRows.at(-1).dt)
       : 'Keine Messwerte für dieses Jahr verfügbar';
     badge.style.color = yearRows.length ? '#22c55e' : '#fbbf24';
   } catch (error) {
@@ -364,15 +346,15 @@ function parseCsv(csvText) {
   }
 
   const cols = {
-    airTemp: findColumn(headers, ['tre200h0', 'tre200d0', 'tre200m0']),
-    soilTemp: findColumn(headers, ['tso005hs', 'tso005d0', 'tso005m0']),
-    rain: findColumn(headers, ['rre150h0', 'rre150d0', 'rre150m0']),
-    snow: findColumn(headers, ['htoauths', 'htoautd0']),
-    wind: findColumn(headers, ['fu3010h0', 'fu3010d0', 'fu3010m0']),
-    direction: findColumn(headers, ['dkl010h0', 'dkl010d0']),
-    sun: findColumn(headers, ['sre000h0', 'sre000d0', 'sre000m0']),
-    humidity: findColumn(headers, ['ure200h0', 'ure200d0', 'ure200m0']),
-    pressure: findColumn(headers, ['prestah0', 'prestad0', 'prestam0'])
+    airTemp: findColumn(headers, ['tre200h0']),
+    soilTemp: findColumn(headers, ['tso005hs']),
+    rain: findColumn(headers, ['rre150h0']),
+    snow: findColumn(headers, ['htoauths']),
+    wind: findColumn(headers, ['fu3010h0']),
+    direction: findColumn(headers, ['dkl010h0']),
+    sun: findColumn(headers, ['sre000h0']),
+    humidity: findColumn(headers, ['ure200h0']),
+    pressure: findColumn(headers, ['prestah0'])
   };
 
   const numOrNull = (row, idx) => {
@@ -418,7 +400,7 @@ function yearBounds() {
   const year = Number(yearSelect.value);
   const first = Date.UTC(year, 0, 1) / DAY;
   const last = Math.min(Date.UTC(year, 11, 31) / DAY, today());
-  return { first: datasetKind === 'h' ? Math.max(first, FIRST_HOUR_DAY) : first, last };
+  return { first: Math.max(first, FIRST_HOUR_DAY), last };
 }
 
 function windowEnd(day) {
@@ -428,9 +410,10 @@ function windowEnd(day) {
   const date = asDate(day);
   const year = date.getUTCFullYear();
   const month = date.getUTCMonth();
-  const lastOfNext = new Date(Date.UTC(year, month + 2, 0)).getUTCDate();
-  const target = Math.min(date.getUTCDate(), lastOfNext);
-  return Date.UTC(year, month + 1, target) / DAY - 1;
+  const offset = mode === 'quarter' ? 3 : 1;
+  const lastOfTarget = new Date(Date.UTC(year, month + offset + 1, 0)).getUTCDate();
+  const target = Math.min(date.getUTCDate(), lastOfTarget);
+  return Date.UTC(year, month + offset, target) / DAY - 1;
 }
 
 function replaceOptions(select, choices, preferred) {
@@ -440,13 +423,10 @@ function replaceOptions(select, choices, preferred) {
 }
 
 function configureCalendar(year, preferredDay, allowPrevious = false) {
-  datasetKind = datasetSelect.value;
   const currentYear = calendarYear(today());
-  const firstYear = datasetKind === 'h' ? 1981 : 1864;
+  const firstYear = 1981;
   replaceOptions(yearSelect, Array.from({ length: currentYear - firstYear + 1 }, (_, i) => [currentYear - i, currentYear - i]),
     Math.max(firstYear, Math.min(currentYear, year)));
-  modeSelect.querySelector('[value="week"]').disabled = datasetKind === 'm';
-  if (datasetKind === 'm' && modeSelect.value === 'week') modeSelect.value = 'month';
 
   const mode = modeSelect.value;
   const { first, last } = yearBounds();
@@ -463,10 +443,10 @@ function configureCalendar(year, preferredDay, allowPrevious = false) {
   document.getElementById('yearSliderStart').textContent = dateFormat.format(asDate(min));
   document.getElementById('yearSliderEnd').textContent = dateFormat.format(asDate(last));
   document.getElementById('detailLabel').hidden = mode === 'year';
-  document.getElementById('detailTitle').textContent = mode === 'week' ? 'Kalenderwoche' : 'Monat';
+  document.getElementById('detailTitle').textContent = mode === 'week' ? 'Kalenderwoche' : 'Startmonat';
 
   const options = [['', 'Datum wählen']];
-  if (mode === 'month') {
+  if (mode === 'month' || mode === 'quarter') {
     for (let month = asDate(first).getUTCMonth(); month <= asDate(last).getUTCMonth(); month++) {
       const day = Date.UTC(Number(yearSelect.value), month, 1) / DAY;
       options.push([Math.max(first, day), monthName.format(asDate(day))]);
@@ -484,7 +464,8 @@ function configureCalendar(year, preferredDay, allowPrevious = false) {
 }
 
 function updateWindowLabel() {
-  const label = `${dateFormat.format(asDate(startDay))} – ${dateFormat.format(asDate(windowEnd(startDay)))}`;
+  const lastDay = Math.min(windowEnd(startDay), yearBounds().last);
+  const label = `${dateFormat.format(asDate(startDay))} – ${dateFormat.format(asDate(lastDay))}`;
   document.getElementById('windowLabel').textContent = label;
   yearSlider.setAttribute('aria-valuetext', label);
   if ([...detailSelect.options].some(option => option.value === String(startDay))) detailSelect.value = startDay;
@@ -535,12 +516,67 @@ function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
   };
 }
 
+function aggregateHours(hours, start, end, monthly) {
+  const fields = ['airTemp', 'soilTemp', 'rain', 'snow', 'wind', 'sun', 'humidity', 'pressure'];
+  const groups = new Map();
+  const bucket = day => {
+    if (!monthly) return day;
+    const date = asDate(day);
+    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / DAY;
+  };
+  for (const hour of hours) {
+    const key = bucket(hour.day);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(hour);
+  }
+  const rows = [];
+  for (let day = bucket(start); day <= end;) {
+    const group = groups.get(day) ?? [];
+    const summary = { dt: asDate(day), direction: null };
+    for (const field of fields) {
+      let sum = 0;
+      let count = 0;
+      for (const hour of group) {
+        if (hour[field] === null) continue;
+        sum += hour[field];
+        count++;
+      }
+      summary[field] = count ? Number((sum / count).toFixed(2)) : null;
+    }
+
+    let sine = 0;
+    let cosine = 0;
+    let directions = 0;
+    for (const hour of group) {
+      if (hour.direction === null) continue;
+      const rad = hour.direction * Math.PI / 180;
+      sine += Math.sin(rad);
+      cosine += Math.cos(rad);
+      directions++;
+    }
+    // Opposing directions can cancel out, leaving no representative mean angle.
+    if (directions && Math.hypot(sine, cosine) > directions * 1e-8) {
+      summary.direction = (Math.round(Math.atan2(sine, cosine) * 180 / Math.PI) + 360) % 360;
+    }
+    rows.push(summary);
+    const date = asDate(day);
+    day = monthly ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) / DAY : day + 1;
+  }
+  return rows;
+}
+
 function renderAllCharts() {
-  const endDay = windowEnd(startDay);
-  const filtered = yearRows.filter(row => row.day >= startDay && row.day <= endDay);
+  const mode = modeSelect.value;
+  const endDay = Math.min(windowEnd(startDay), yearBounds().last);
+  const hours = yearRows.filter(row => row.day >= startDay && row.day <= endDay);
+  const average = mode !== 'week';
+  const monthly = mode === 'year';
+  const filtered = average && hours.length ? aggregateHours(hours, startDay, endDay, monthly) : hours;
   updateWindowLabel();
-  document.getElementById('rowCountInfo').textContent = filtered.length ? `${filtered.length} Messpunkte` : 'Keine Messwerte im Zeitraum';
-  const xData = filtered.map(row => formatters[datasetKind].format(row.dt));
+  document.getElementById('rowCountInfo').textContent = !hours.length ? 'Keine Messwerte im Zeitraum' :
+    average ? `${monthly ? 'Monatsmittel' : 'Tagesmittel'} aus ${hours.length} Stundenwerten` : `${hours.length} Stundenwerte`;
+  const formatter = monthly ? monthFormat : average ? dateFormat : hourFormat;
+  const xData = filtered.map(row => formatter.format(row.dt));
 
   // 1. Lufttemperatur (2 m) + Bodentemperatur (5 cm) -> gleiche °C-Achse
   setChart(0, baseOption(
@@ -557,7 +593,7 @@ function renderAllCharts() {
   setChart(1, baseOption(
     xData,
     [
-      { type: 'value', name: 'mm', nameTextStyle: { color: '#60a5fa' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#60a5fa', fontSize: 11 } },
+      { type: 'value', name: average ? 'mm/h' : 'mm', nameTextStyle: { color: '#60a5fa' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#60a5fa', fontSize: 11 } },
       { type: 'value', name: 'cm', nameTextStyle: { color: '#e2e8f0' }, splitLine: { show: false }, axisLabel: { color: '#e2e8f0', fontSize: 11 } }
     ],
     [
@@ -590,7 +626,7 @@ function renderAllCharts() {
   // 4. Sonnenscheindauer
   setChart(3, baseOption(
     xData,
-    { type: 'value', name: 'min', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
+    { type: 'value', name: average ? 'min/h' : 'min', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
     [{ name: 'Sonnenscheindauer', type: 'bar', data: filtered.map(r => r.sun), itemStyle: { color: '#fbbf24' } }]
   ));
 
@@ -620,7 +656,6 @@ function chooseCalendar(year, day, allowPrevious = false) {
 }
 
 function latestWeek() {
-  datasetSelect.value = 'h';
   modeSelect.value = 'week';
   const day = today();
   chooseCalendar(calendarYear(day), day - 6, true);
@@ -640,7 +675,6 @@ detailSelect.addEventListener('change', () => {
   yearSlider.value = startDay - Number(yearSlider.dataset.first);
   renderAllCharts();
 });
-datasetSelect.addEventListener('change', () => chooseCalendar(Number(yearSelect.value), startDay));
 yearSlider.addEventListener('input', () => {
   startDay = Number(yearSlider.dataset.first) + Number(yearSlider.value);
   updateWindowLabel();
