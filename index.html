@@ -100,9 +100,11 @@
       gap: 16px;
     }
     @media (max-width: 960px) {
-      .grid-charts { grid-template-columns: 1fr; }
+      .grid-charts { grid-template-columns: minmax(0, 1fr); }
+      .controls { position: static; }
     }
     .chart-card {
+      min-width: 0;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -163,6 +165,7 @@
     <div class="chart-card">
       <div class="chart-title">1. Lufttemperatur (2 m) &amp; Bodentemperatur (5 cm)</div>
       <div id="chart1" class="chart-box"></div>
+      <div class="hint" style="margin-top: 0">Zoom für alle sechs Diagramme</div>
     </div>
     <div class="chart-card">
       <div class="chart-title">2. Niederschlag &amp; Schneehöhe</div>
@@ -369,15 +372,18 @@ function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
     } : undefined,
     grid: {
       left: 52,
-      right: Array.isArray(yAxisConfig) ? 52 : 20,
-      top: showLegend ? 30 : 22,
-      bottom: 72
+      right: 52,
+      top: 38,
+      bottom: 86
     },
     xAxis: {
       type: 'category',
       data: xData,
       axisLine: { lineStyle: { color: '#475569' } },
-      axisLabel: { color: '#94a3b8', fontSize: 11, hideOverlap: true }
+      axisLabel: {
+        color: '#94a3b8', fontSize: 11, hideOverlap: true,
+        formatter: value => value.replace(/, ([0-9:]+) GMT.*$/, '\n$1')
+      }
     },
     yAxis: yAxisConfig,
     dataZoom: [
@@ -386,8 +392,12 @@ function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
         type: 'slider',
         start: currentZoom.start,
         end: currentZoom.end,
-        height: 18,
-        bottom: 8,
+        height: 32,
+        bottom: 10,
+        handleSize: '115%',
+        handleIcon: 'path://M0 3Q0 0 3 0H11Q14 0 14 3V33Q14 36 11 36H3Q0 36 0 33Z',
+        handleStyle: { color: '#7dd3fc', borderColor: '#0f172a', borderWidth: 1 },
+        showDetail: false,
         borderColor: '#334155',
         fillerColor: 'rgba(56, 189, 248, 0.2)',
         textStyle: { color: '#94a3b8', fontSize: 10 }
@@ -481,7 +491,10 @@ function renderAllCharts() {
 }
 
 function setChart(index, options) {
-  if (index !== 0) options.dataZoom.pop();
+  if (index !== 0) {
+    options.dataZoom.pop();
+    options.grid.bottom = 50;
+  }
   charts[index].setOption(options, true);
 }
 
