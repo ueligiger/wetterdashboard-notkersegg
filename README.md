@@ -29,7 +29,7 @@ Für eine lokale Vorschau im Projektordner `python3 -m http.server 8000` ausfüh
 
 Das Dashboard verwendet ausschliesslich Stundenwerte in Schweizer Ortszeit. Beim Öffnen erscheinen die letzten sieben Kalendertage einschliesslich heute. Historische Stundenwerte stehen ab 15. Juli 1981 zur Verfügung und werden jahrzehntweise bei Bedarf geladen.
 
-Der Jahresschieber verschiebt Wochen, Monate oder Dreimonatsfenster tageweise. Wochen zeigen Stundenwerte. In Monats- und Dreimonatsfenstern erscheinen Tagesmittel, im Jahr Monatsmittel. Fehlende Messungen bleiben leer und fliessen nicht ins Mittel ein. Niederschlag und Sonnenscheindauer sind in den verdichteten Ansichten als Mittel pro Stunde angegeben. Die Windrichtung wird auf dem Kompasskreis gemittelt und erscheint als Punkte neben der Geschwindigkeitslinie.
+Der Jahresschieber verschiebt Wochen, Monate oder Dreimonatsfenster tageweise. Wochen zeigen Stundenwerte. Monats- und Dreimonatsfenster zeigen Niederschlag und Sonnenscheindauer als Tagessummen, die Jahresansicht als Monatssummen. Die übrigen Messgrössen erscheinen als Tages- beziehungsweise Monatsmittel. Summen und Mittel berücksichtigen nur die vorhandenen Stundenwerte. Fehlen alle Messungen einer Grösse für einen Zeitraum, bleibt der Wert leer. Die Windrichtung wird auf dem Kompasskreis gemittelt und erscheint als Punkte neben der Geschwindigkeitslinie.
 
 ## Quellen
 

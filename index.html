@@ -188,8 +188,8 @@
 
   <div class="hint">
     Datenbasis: MeteoSchweiz-Stundenwerte ab Juli 1981, Schweizer Ortszeit.
-    Woche: Stundenwerte. Monat und 3 Monate: Tagesmittel. Jahr: Monatsmittel.
-    Fehlende Stunden werden beim Mitteln ausgelassen. Niederschlag und Sonnenschein sind Mittel pro Stunde, keine Summen.
+    Woche: Stundenwerte. Monat und 3 Monate: Tageswerte. Jahr: Monatswerte.
+    Niederschlag und Sonnenscheindauer werden summiert, die übrigen Werte gemittelt. Bei fehlenden Stunden beruhen Summen und Mittel auf den verfügbaren Messungen.
   </div>
 </div>
 
@@ -541,7 +541,8 @@ function aggregateHours(hours, start, end, monthly) {
         sum += hour[field];
         count++;
       }
-      summary[field] = count ? Number((sum / count).toFixed(2)) : null;
+      const total = field === 'rain' || field === 'sun';
+      summary[field] = count ? Number((total ? sum : sum / count).toFixed(2)) : null;
     }
 
     let sine = 0;
@@ -574,7 +575,7 @@ function renderAllCharts() {
   const filtered = average && hours.length ? aggregateHours(hours, startDay, endDay, monthly) : hours;
   updateWindowLabel();
   document.getElementById('rowCountInfo').textContent = !hours.length ? 'Keine Messwerte im Zeitraum' :
-    average ? `${monthly ? 'Monatsmittel' : 'Tagesmittel'} aus ${hours.length} Stundenwerten` : `${hours.length} Stundenwerte`;
+    average ? `${monthly ? 'Monatswerte' : 'Tageswerte'} aus ${hours.length} Stundenwerten` : `${hours.length} Stundenwerte`;
   const formatter = monthly ? monthFormat : average ? dateFormat : hourFormat;
   const xData = filtered.map(row => formatter.format(row.dt));
 
@@ -593,7 +594,7 @@ function renderAllCharts() {
   setChart(1, baseOption(
     xData,
     [
-      { type: 'value', name: average ? 'mm/h' : 'mm', nameTextStyle: { color: '#60a5fa' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#60a5fa', fontSize: 11 } },
+      { type: 'value', name: monthly ? 'mm/Monat' : average ? 'mm/Tag' : 'mm', nameTextStyle: { color: '#60a5fa' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#60a5fa', fontSize: 11 } },
       { type: 'value', name: 'cm', nameTextStyle: { color: '#e2e8f0' }, splitLine: { show: false }, axisLabel: { color: '#e2e8f0', fontSize: 11 } }
     ],
     [
@@ -626,7 +627,7 @@ function renderAllCharts() {
   // 4. Sonnenscheindauer
   setChart(3, baseOption(
     xData,
-    { type: 'value', name: average ? 'min/h' : 'min', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
+    { type: 'value', name: monthly ? 'min/Monat' : average ? 'min/Tag' : 'min', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
     [{ name: 'Sonnenscheindauer', type: 'bar', data: filtered.map(r => r.sun), itemStyle: { color: '#fbbf24' } }]
   ));
 
