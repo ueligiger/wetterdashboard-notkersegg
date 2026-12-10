@@ -112,6 +112,15 @@
       font-weight: 600;
       margin-bottom: 6px;
     }
+    .partial-details {
+      margin-top: 6px; border-top: 1px solid var(--border);
+      color: var(--muted); font-size: 0.85rem;
+    }
+    .partial-details summary {
+      min-height: 44px; padding-block: 12px; cursor: pointer; color: #e2e8f0;
+    }
+    .partial-details ul { margin: 0 0 10px; padding-left: 22px; }
+    .partial-details li + li { margin-top: 6px; }
     .chart-box {
       width: 100%;
       height: 290px;
@@ -167,6 +176,10 @@
     <div class="chart-card">
       <div class="chart-title">2. Niederschlag &amp; Schneehöhe</div>
       <div id="chart2" class="chart-box"></div>
+      <details id="rainPartials" class="partial-details" hidden>
+        <summary>Teilsummen anzeigen</summary>
+        <ul></ul>
+      </details>
     </div>
     <div class="chart-card">
       <div class="chart-title">3. Windgeschwindigkeit &amp; Windrichtung</div>
@@ -175,6 +188,10 @@
     <div class="chart-card">
       <div class="chart-title">4. Sonnenscheindauer</div>
       <div id="chart4" class="chart-box"></div>
+      <details id="sunPartials" class="partial-details" hidden>
+        <summary>Teilsummen anzeigen</summary>
+        <ul></ul>
+      </details>
     </div>
     <div class="chart-card">
       <div class="chart-title">5. Relative Luftfeuchtigkeit</div>
@@ -190,7 +207,7 @@
     Datenbasis: MeteoSchweiz-Stundenwerte ab Juli 1981, Schweizer Ortszeit.
     Woche: Stundenwerte. Monat und 3 Monate: Tageswerte. Jahr: Monatswerte.
     Niederschlag und Sonnenscheindauer werden summiert, die übrigen Werte gemittelt.
-    Schraffierte Balken mit * sind Teilsummen; beim Antippen oder Überfahren erscheint die Zahl der vorhandenen Stunden.
+    Schraffierte Balken mit * sind Teilsummen. Die Anzahl vorhandener Stunden steht im Tooltip und unter «Teilsummen» direkt am Diagramm.
     Ab 2018 zählt die um Mitternacht endende Stunde zur Summe des Vortags. Ältere Werte folgen wegen anderer Messintervalle dem Zeitstempel.
   </div>
 </div>
@@ -305,6 +322,8 @@ async function loadSelection() {
   yearRows = [];
   yearSlider.disabled = true;
   charts.forEach(chart => chart.clear());
+  document.getElementById('rainPartials').hidden = true;
+  document.getElementById('sunPartials').hidden = true;
   document.getElementById('rowCountInfo').textContent = '';
   updateWindowLabel();
 
@@ -603,7 +622,7 @@ function totalPoint(row, field) {
     value: row[field],
     coverage,
     ...(partial ? {
-      label: { show: true, position: 'top', formatter: '*', color: '#e2e8f0' },
+      label: { show: true, position: 'top', formatter: '*', color: '#f8fafc', fontSize: 15, fontWeight: 'bold' },
       itemStyle: { opacity: 0.7, decal: {
         symbol: 'rect', color: 'rgba(15, 23, 42, 0.75)', dashArrayX: [1, 0],
         dashArrayY: [3, 3], rotation: Math.PI / 4
@@ -613,6 +632,8 @@ function totalPoint(row, field) {
 }
 
 function coverageTooltip(option, seriesName, unit) {
+  option.tooltip.triggerOn = 'mousemove|click';
+  option.tooltip.confine = true;
   option.tooltip.formatter = params => {
     const points = Array.isArray(params) ? params : [params];
     return [points[0]?.axisValueLabel ?? '', ...points.map(point => {
@@ -627,6 +648,23 @@ function coverageTooltip(option, seriesName, unit) {
   return option;
 }
 
+function showPartialDetails(rows, field, unit, formatter) {
+  const details = document.getElementById(field + 'Partials');
+  const partials = rows.filter(row => {
+    const coverage = row.coverage?.[field];
+    return coverage && coverage.measured > 0 && coverage.measured < coverage.expected;
+  });
+  details.hidden = !partials.length;
+  if (!partials.length) details.open = false;
+  details.querySelector('summary').textContent = `* Teilsummen (${partials.length})`;
+  details.querySelector('ul').replaceChildren(...partials.map(row => {
+    const item = document.createElement('li');
+    const { measured, expected } = row.coverage[field];
+    item.textContent = `${formatter.format(row.dt)}: ${row[field]} ${unit} · ${measured} von ${expected} Stunden`;
+    return item;
+  }));
+}
+
 function renderAllCharts() {
   const mode = modeSelect.value;
   const endDay = Math.min(windowEnd(startDay), yearBounds().last);
@@ -638,6 +676,8 @@ function renderAllCharts() {
   document.getElementById('rowCountInfo').textContent = !hours.length ? 'Keine Messwerte im Zeitraum' :
     average ? `${monthly ? 'Monatswerte' : 'Tageswerte'} aus ${hours.length} Stundenwerten` : `${hours.length} Stundenwerte`;
   const formatter = monthly ? monthFormat : average ? dateFormat : hourFormat;
+  showPartialDetails(filtered, 'rain', 'mm', formatter);
+  showPartialDetails(filtered, 'sun', 'min', formatter);
   const xData = filtered.map(row => formatter.format(row.dt));
 
   // 1. Lufttemperatur (2 m) + Bodentemperatur (5 cm) -> gleiche °C-Achse
