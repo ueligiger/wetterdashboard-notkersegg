@@ -69,28 +69,21 @@
     .controls label { display: grid; gap: 4px; font-size: 0.85rem; }
     .zoom-panel { width: 100%; min-width: 0; border-top: 1px solid var(--border); padding-top: 10px; }
     .zoom-header { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-    .zoom-track { position: relative; height: 48px; margin-inline: 2px; }
-    .zoom-track::before {
-      content: ''; position: absolute; inset: 20px 22px; border-radius: 8px;
-      background: linear-gradient(to right, #475569 var(--start, 0%), var(--accent) var(--start, 0%),
-        var(--accent) var(--end, 100%), #475569 var(--end, 100%));
+    .zoom-track {
+      appearance: none; display: block; width: 100%; height: 44px; margin: 0;
+      background: transparent; cursor: pointer;
     }
-    .zoom-track input {
-      appearance: none; position: absolute; inset: 0; width: 100%; height: 48px;
-      margin: 0; background: transparent; pointer-events: none;
+    .zoom-track::-webkit-slider-runnable-track { height: 8px; border-radius: 6px; background: #475569; }
+    .zoom-track::-moz-range-track { height: 8px; border-radius: 6px; background: #475569; }
+    .zoom-track::-webkit-slider-thumb {
+      appearance: none; width: 44px; height: 44px; margin-top: -18px;
+      border: 3px solid var(--card); border-radius: 12px; background: #7dd3fc;
     }
-    .zoom-track input::-webkit-slider-thumb {
-      appearance: none; pointer-events: auto; cursor: grab; width: 44px; height: 44px;
-      border: 3px solid var(--card); border-radius: 12px; background: #7dd3fc; touch-action: none;
+    .zoom-track::-moz-range-thumb {
+      width: 38px; height: 38px; border: 3px solid var(--card); border-radius: 12px; background: #7dd3fc;
     }
-    .zoom-track input::-moz-range-thumb {
-      pointer-events: auto; cursor: grab; width: 38px; height: 38px;
-      border: 3px solid var(--card); border-radius: 12px; background: #7dd3fc; touch-action: none;
-    }
-    .zoom-track input:focus-visible { outline: 2px solid var(--accent); border-radius: 10px; z-index: 2; }
-    .zoom-track input:disabled { opacity: 0.4; }
-    .zoom-track input:disabled::-webkit-slider-thumb { pointer-events: none; }
-    .zoom-track input:disabled::-moz-range-thumb { pointer-events: none; }
+    .zoom-track:disabled { opacity: 0.4; cursor: default; }
+    #windowLabel { margin: 0 0 4px; font-size: 0.9rem; }
     .zoom-dates { display: flex; justify-content: space-between; gap: 12px; font-size: 0.8rem; color: var(--muted); }
     .zoom-dates span:last-child { text-align: right; }
     [hidden] { display: none !important; }
@@ -143,33 +136,32 @@
   <div class="controls">
     <label>Messwerte
       <select id="datasetSelect">
-        <option value="d">Tageswerte · alle Jahre</option>
-        <option value="h">Stundenwerte · aktuelles Jahr</option>
+        <option value="h" selected>Stundenwerte · ab Juli 1981</option>
+        <option value="d">Tageswerte · ab 1864</option>
         <option value="m">Monatswerte · alle Jahre</option>
       </select>
     </label>
     <label>Zeitraum
       <select id="modeSelect">
         <option value="year">Jahr</option>
-        <option value="month" selected>Monat</option>
-        <option value="week">Kalenderwoche</option>
+        <option value="month">Monat</option>
+        <option value="week" selected>Woche</option>
       </select>
     </label>
     <label>Jahr <select id="yearSelect" disabled></select></label>
-    <label id="detailLabel"><span id="detailTitle">Monat</span>
+    <label id="detailLabel"><span id="detailTitle">Kalenderwoche</span>
       <select id="detailSelect" disabled></select>
     </label>
     <span class="meta-info" id="rowCountInfo"></span>
     <div class="zoom-panel">
       <div class="zoom-header">
-        <strong id="zoomTitle">Zoom für alle Diagramme</strong>
-        <button id="resetZoomBtn" disabled>Zurücksetzen</button>
+        <strong id="zoomTitle">Zeitraum im Jahr verschieben</strong>
+        <button id="latestBtn" type="button">Letzte Woche</button>
       </div>
-      <div id="zoomTrack" class="zoom-track" role="group" aria-labelledby="zoomTitle">
-        <input type="range" id="zoomStart" aria-label="Zoom: Start" min="0" max="100" value="0" disabled>
-        <input type="range" id="zoomEnd" aria-label="Zoom: Ende" min="0" max="100" value="100" disabled>
-      </div>
-      <div class="zoom-dates"><span id="zoomStartDate"></span><span id="zoomEndDate"></span></div>
+      <p id="windowLabel"></p>
+      <input type="range" class="zoom-track" id="yearSlider" aria-labelledby="zoomTitle"
+        min="0" max="1" value="0" step="1" disabled>
+      <div class="zoom-dates"><span id="yearSliderStart"></span><span id="yearSliderEnd"></span></div>
     </div>
   </div>
 
@@ -183,7 +175,7 @@
       <div id="chart2" class="chart-box"></div>
     </div>
     <div class="chart-card">
-      <div class="chart-title">3. Windgeschwindigkeit</div>
+      <div class="chart-title">3. Windgeschwindigkeit &amp; Windrichtung</div>
       <div id="chart3" class="chart-box"></div>
     </div>
     <div class="chart-card">
@@ -201,7 +193,7 @@
   </div>
 
   <div class="hint">
-    Stundenwerte erscheinen in Schweizer Ortszeit. MeteoSchweiz aktualisiert die Stunden- und Tagesdateien für das aktuelle Jahr täglich. Tages- und Monatswerte behalten das Datum der Quelle. Monatswerte enthalten keine Schneehöhe.
+    Stundenwerte erscheinen in Schweizer Ortszeit. MeteoSchweiz aktualisiert die Stunden- und Tagesdateien für das aktuelle Jahr täglich. Tages- und Monatswerte behalten das Datum der Quelle. Monatswerte enthalten weder Schneehöhe noch Windrichtung.
   </div>
 </div>
 
@@ -209,21 +201,20 @@
 const CHART_IDS = ['chart1', 'chart2', 'chart3', 'chart4', 'chart5', 'chart6'];
 const charts = CHART_IDS.map(id => echarts.init(document.getElementById(id)));
 
-let rawRows = [];
-let mode = 'month';
-let periods = new Map();
-let zoomLabels = [];
+let yearRows = [];
+let activeRequest;
+let datasetKind = 'h';
+let startDay;
+let renderFrame;
+const DAY = 86400000;
+const FIRST_HOUR_DAY = Date.UTC(1981, 6, 15) / DAY;
 const dataCache = new Map();
 const CSV_ROOT = 'https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/stg/ogd-smn_stg_';
-const sources = { d: ['d_historical', 'd_recent'], h: ['h_recent'], m: ['m'] };
 const datasetSelect = document.getElementById('datasetSelect');
 const modeSelect = document.getElementById('modeSelect');
 const yearSelect = document.getElementById('yearSelect');
 const detailSelect = document.getElementById('detailSelect');
-const zoomStart = document.getElementById('zoomStart');
-const zoomEnd = document.getElementById('zoomEnd');
-let activeRequest;
-let datasetKind = 'd';
+const yearSlider = document.getElementById('yearSlider');
 const swissCalendar = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit'
 });
@@ -239,7 +230,7 @@ const formatters = {
     timeZone: 'UTC', year: 'numeric', month: 'short'
   })
 };
-let currentZoom = { start: 0, end: 100 };
+
 
 window.addEventListener('resize', () => charts.forEach(c => c.resize()));
 
@@ -269,42 +260,92 @@ function findColumn(headers, candidates) {
   return -1;
 }
 
+function swissDay(date) {
+  const parts = Object.fromEntries(swissCalendar.formatToParts(date).map(part => [part.type, part.value]));
+  return Date.UTC(parts.year, Number(parts.month) - 1, parts.day) / DAY;
+}
+
+const asDate = day => new Date(day * DAY);
+const calendarYear = day => asDate(day).getUTCFullYear();
+const today = () => swissDay(new Date());
+
 async function fetchRows(source, signal) {
   if (dataCache.has(source)) return dataCache.get(source);
   const response = await fetch(CSV_ROOT + source + '.csv', { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const csv = new TextDecoder('windows-1252').decode(await response.arrayBuffer());
-  const records = parseCsv(csv);
-  dataCache.set(source, records);
-  return records;
+  if (signal.aborted) return [];
+  const rows = parseCsv(csv);
+  if (source.startsWith('h_historical')) {
+    for (const key of dataCache.keys()) if (key.startsWith('h_historical')) dataCache.delete(key);
+  }
+  if (source !== 'h_now') dataCache.set(source, rows);
+  return rows;
 }
 
-async function loadDataset(kind) {
-  const selectedDate = selectedRows()?.at(-1)?.dt;
+async function hourlyRows(year, currentYear, signal) {
+  if (year >= currentYear) {
+    const recent = fetchRows('h_recent', signal);
+    const now = fetchRows('h_now', signal).catch(() => []);
+    try {
+      return (await Promise.all([recent, now])).flat();
+    } catch (error) {
+      if (year === currentYear && today() - Date.UTC(year, 0, 1) / DAY < 2) {
+        const fresh = await now;
+        if (fresh.length) return fresh;
+      }
+      throw error;
+    }
+  }
+  const decade = Math.floor(year / 10) * 10;
+  return fetchRows(`h_historical_${decade}-${decade + 9}`, signal);
+}
+
+async function loadSelection() {
   activeRequest?.abort();
   const request = new AbortController();
   activeRequest = request;
   const badge = document.getElementById('statusBadge');
   badge.textContent = 'Lade MeteoSchweiz-Daten …';
   badge.style.color = '#fbbf24';
-
-  rawRows = [];
-  datasetKind = kind;
-  modeSelect.querySelector('[value="week"]').disabled = kind === 'm';
-  if (kind === 'm' && modeSelect.value === 'week') modeSelect.value = 'year';
-  updateCalendar();
-  renderAllCharts();
+  const year = Number(yearSelect.value);
+  const currentYear = calendarYear(today());
+  const kind = datasetSelect.value;
+  const minDay = Math.min(yearBounds().first, startDay);
+  const maxDay = yearBounds().last;
+  yearRows = [];
+  yearSlider.disabled = true;
+  charts.forEach(chart => chart.clear());
+  document.getElementById('rowCountInfo').textContent = '';
+  updateWindowLabel();
 
   try {
-    const batches = await Promise.all(sources[kind].map(source => fetchRows(source, request.signal)));
+    let rows;
+    if (kind === 'h') {
+      const requested = hourlyRows(year, currentYear, request.signal);
+      const crossesYear = calendarYear(minDay) < year;
+      // The final UTC hour of the previous year belongs to 1 January in Switzerland.
+      const needsPrevious = year > 1981 && (crossesYear || year % 10 === 0 || year === currentYear);
+      const previous = needsPrevious ? hourlyRows(year - 1, currentYear, request.signal) : [];
+      rows = (await Promise.all([previous, requested])).flat();
+    } else {
+      rows = await fetchRows(kind === 'm' ? 'm' : year < currentYear ? 'd_historical' : 'd_recent', request.signal);
+    }
     if (request.signal.aborted) return;
-    const unique = new Map(batches.flat().map(row => [row.dt.getTime(), row]));
-    rawRows = Array.from(unique.values()).sort((a, b) => a.dt - b.dt);
-    updateCalendar(selectedDate);
+    const unique = new Map();
+    for (const row of rows) {
+      const utcDay = Math.floor(row.dt.getTime() / DAY);
+      if (utcDay < minDay - 1 || utcDay > maxDay) continue;
+      const day = kind === 'h' ? swissDay(row.dt) : utcDay;
+      if (day >= minDay && day <= maxDay) unique.set(row.dt.getTime(), { ...row, day });
+    }
+    yearRows = [...unique.values()].sort((a, b) => a.dt - b.dt);
     renderAllCharts();
-    badge.textContent = 'Letzter Messwert im Datensatz: ' +
-      formatters[datasetKind].format(rawRows.at(-1).dt);
-    badge.style.color = '#22c55e';
+    yearSlider.disabled = modeSelect.value === 'year' || Number(yearSlider.max) <= 0;
+    badge.textContent = yearRows.length
+      ? 'Letzter verfügbarer Messwert: ' + formatters[kind].format(yearRows.at(-1).dt)
+      : 'Keine Messwerte für dieses Jahr verfügbar';
+    badge.style.color = yearRows.length ? '#22c55e' : '#fbbf24';
   } catch (error) {
     if (request.signal.aborted) return;
     badge.textContent = 'Daten konnten nicht geladen werden: ' + error.message;
@@ -328,6 +369,7 @@ function parseCsv(csvText) {
     rain: findColumn(headers, ['rre150h0', 'rre150d0', 'rre150m0']),
     snow: findColumn(headers, ['htoauths', 'htoautd0']),
     wind: findColumn(headers, ['fu3010h0', 'fu3010d0', 'fu3010m0']),
+    direction: findColumn(headers, ['dkl010h0', 'dkl010d0']),
     sun: findColumn(headers, ['sre000h0', 'sre000d0', 'sre000m0']),
     humidity: findColumn(headers, ['ure200h0', 'ure200d0', 'ure200m0']),
     pressure: findColumn(headers, ['prestah0', 'prestad0', 'prestam0'])
@@ -345,6 +387,7 @@ function parseCsv(csvText) {
     const r = rows[i];
     const dt = parseMeteoDate(r[idxTime]);
     if (!dt || r[idxStation] !== 'STG') continue;
+    const direction = numOrNull(r, cols.direction);
     measurements.push({
       dt,
       airTemp: numOrNull(r, cols.airTemp),
@@ -352,6 +395,7 @@ function parseCsv(csvText) {
       rain: numOrNull(r, cols.rain),
       snow: numOrNull(r, cols.snow),
       wind: numOrNull(r, cols.wind),
+      direction: direction !== null && direction >= 0 && direction <= 360 ? direction % 360 : null,
       sun: numOrNull(r, cols.sun),
       humidity: numOrNull(r, cols.humidity),
       pressure: numOrNull(r, cols.pressure)
@@ -364,59 +408,87 @@ function parseCsv(csvText) {
   return valid.sort((a, b) => a.dt - b.dt);
 }
 
-function getPeriodKey(dt, m) {
-  let date = dt.toISOString().slice(0, 10);
-  if (datasetKind === 'h') {
-    const parts = Object.fromEntries(swissCalendar.formatToParts(dt).map(part => [part.type, part.value]));
-    date = `${parts.year}-${parts.month}-${parts.day}`;
-  }
-  if (m === 'year') return date.slice(0, 4);
-  if (m === 'month') return date.slice(0, 7);
-  return getISOWeek(new Date(date + 'T00:00:00Z'));
+const dateFormat = new Intl.DateTimeFormat('de-CH', {
+  day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC'
+});
+const monthName = new Intl.DateTimeFormat('de-CH', { month: 'long', timeZone: 'UTC' });
+const shortDate = new Intl.DateTimeFormat('de-CH', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+
+function yearBounds() {
+  const year = Number(yearSelect.value);
+  const first = Date.UTC(year, 0, 1) / DAY;
+  const last = Math.min(Date.UTC(year, 11, 31) / DAY, today());
+  return { first: datasetKind === 'h' ? Math.max(first, FIRST_HOUR_DAY) : first, last };
 }
 
-function selectedRows() {
-  return periods.get(mode === 'year' ? yearSelect.value : detailSelect.value);
+function windowEnd(day) {
+  const mode = modeSelect.value;
+  if (mode === 'year') return yearBounds().last;
+  if (mode === 'week') return day + 6;
+  const date = asDate(day);
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth();
+  const lastOfNext = new Date(Date.UTC(year, month + 2, 0)).getUTCDate();
+  const target = Math.min(date.getUTCDate(), lastOfNext);
+  return Date.UTC(year, month + 1, target) / DAY - 1;
 }
 
 function replaceOptions(select, choices, preferred) {
   select.replaceChildren(...choices.map(([value, label]) => new Option(label, value)));
   select.disabled = !choices.length;
-  if (choices.some(([value]) => value === preferred)) select.value = preferred;
+  if (choices.some(([value]) => String(value) === String(preferred))) select.value = preferred;
 }
 
-function updateCalendar(preferredDate) {
-  mode = modeSelect.value;
-  periods = new Map();
-  for (const row of rawRows) {
-    const key = getPeriodKey(row.dt, mode);
-    if (!periods.has(key)) periods.set(key, []);
-    periods.get(key).push(row);
-  }
-  const preferred = preferredDate && getPeriodKey(preferredDate, mode);
-  const years = [...new Set([...periods.keys()].map(key => key.slice(0, 4)))].reverse();
-  replaceOptions(yearSelect, years.map(year => [year, year]), preferred?.slice(0, 4));
-  updateDetails(preferred);
-}
+function configureCalendar(year, preferredDay, allowPrevious = false) {
+  datasetKind = datasetSelect.value;
+  const currentYear = calendarYear(today());
+  const firstYear = datasetKind === 'h' ? 1981 : 1864;
+  replaceOptions(yearSelect, Array.from({ length: currentYear - firstYear + 1 }, (_, i) => [currentYear - i, currentYear - i]),
+    Math.max(firstYear, Math.min(currentYear, year)));
+  modeSelect.querySelector('[value="week"]').disabled = datasetKind === 'm';
+  if (datasetKind === 'm' && modeSelect.value === 'week') modeSelect.value = 'month';
 
-const monthName = new Intl.DateTimeFormat('de-CH', { month: 'long', timeZone: 'UTC' });
-const shortDate = new Intl.DateTimeFormat('de-CH', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
-
-function calendarLabel(key) {
-  if (mode === 'month') return monthName.format(new Date(key + '-01T00:00:00Z'));
-  const year = Number(key.slice(0, 4));
-  const week = Number(key.slice(-2));
-  const jan4 = new Date(Date.UTC(year, 0, 4));
-  const start = new Date(Date.UTC(year, 0, 4 - (jan4.getUTCDay() + 6) % 7 + (week - 1) * 7));
-  const end = new Date(start.getTime() + 6 * 86400000);
-  return `KW ${week} · ${shortDate.format(start)}–${shortDate.format(end)}`;
-}
-
-function updateDetails(preferred) {
+  const mode = modeSelect.value;
+  const { first, last } = yearBounds();
+  const min = allowPrevious ? Math.min(first, preferredDay) : first;
+  let max = last;
+  while (mode !== 'year' && max > min && windowEnd(max) > last) max--;
+  yearSlider.hidden = mode === 'year';
+  document.querySelector('.zoom-dates').hidden = mode === 'year';
+  document.getElementById('zoomTitle').textContent = mode === 'year' ? 'Ganzes Jahr' : 'Zeitraum im Jahr verschieben';
+  yearSlider.dataset.first = min;
+  yearSlider.max = max - min;
+  startDay = mode === 'year' ? first : Math.max(min, Math.min(max, preferredDay ?? max));
+  yearSlider.value = startDay - min;
+  document.getElementById('yearSliderStart').textContent = dateFormat.format(asDate(min));
+  document.getElementById('yearSliderEnd').textContent = dateFormat.format(asDate(last));
   document.getElementById('detailLabel').hidden = mode === 'year';
   document.getElementById('detailTitle').textContent = mode === 'week' ? 'Kalenderwoche' : 'Monat';
-  const keys = mode === 'year' ? [] : [...periods.keys()].filter(key => key.startsWith(yearSelect.value));
-  replaceOptions(detailSelect, keys.reverse().map(key => [key, calendarLabel(key)]), preferred);
+
+  const options = [['', 'Datum wählen']];
+  if (mode === 'month') {
+    for (let month = asDate(first).getUTCMonth(); month <= asDate(last).getUTCMonth(); month++) {
+      const day = Date.UTC(Number(yearSelect.value), month, 1) / DAY;
+      options.push([Math.max(first, day), monthName.format(asDate(day))]);
+    }
+  }
+  if (mode === 'week') {
+    const monday = first - (asDate(first).getUTCDay() + 6) % 7;
+    for (let day = monday; day <= last; day += 7) {
+      const week = getISOWeek(asDate(day)).slice(-2);
+      options.push([Math.max(first, day), `KW ${week} · ${shortDate.format(asDate(day))}–${shortDate.format(asDate(day + 6))}`]);
+    }
+  }
+  replaceOptions(detailSelect, options, '');
+  updateWindowLabel();
+}
+
+function updateWindowLabel() {
+  const label = `${dateFormat.format(asDate(startDay))} – ${dateFormat.format(asDate(windowEnd(startDay)))}`;
+  document.getElementById('windowLabel').textContent = label;
+  yearSlider.setAttribute('aria-valuetext', label);
+  if ([...detailSelect.options].some(option => option.value === String(startDay))) detailSelect.value = startDay;
+  else detailSelect.value = '';
 }
 
 function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
@@ -451,7 +523,6 @@ function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
       }
     },
     yAxis: yAxisConfig,
-    dataZoom: [{ type: 'inside', disabled: true, ...currentZoom }],
     graphic: visibleSeries.length ? [] : [{
       type: 'text', left: 'center', top: 'middle', silent: true,
       style: { text: 'Keine Messwerte in diesem Zeitraum', fill: '#94a3b8' }
@@ -465,17 +536,11 @@ function baseOption(xData, yAxisConfig, seriesConfig, legendNames) {
 }
 
 function renderAllCharts() {
-  const filtered = selectedRows() ?? [];
-  zoomLabels = filtered.map(row => formatters[datasetKind].format(row.dt));
-  zoomStart.value = 0;
-  zoomEnd.value = 100;
-  updateZoom();
-  document.getElementById('rowCountInfo').textContent = filtered.length ? `${filtered.length} Messpunkte` : '';
-  if (!filtered.length) {
-    charts.forEach(chart => chart.clear());
-    return;
-  }
-  const xData = zoomLabels;
+  const endDay = windowEnd(startDay);
+  const filtered = yearRows.filter(row => row.day >= startDay && row.day <= endDay);
+  updateWindowLabel();
+  document.getElementById('rowCountInfo').textContent = filtered.length ? `${filtered.length} Messpunkte` : 'Keine Messwerte im Zeitraum';
+  const xData = filtered.map(row => formatters[datasetKind].format(row.dt));
 
   // 1. Lufttemperatur (2 m) + Bodentemperatur (5 cm) -> gleiche °C-Achse
   setChart(0, baseOption(
@@ -502,11 +567,24 @@ function renderAllCharts() {
     ['Niederschlag', 'Schneehöhe']
   ));
 
-  // 3. Windgeschwindigkeit
+  // 3. Windrichtung als Punkte, damit der Übergang von 359° zu 0° sichtbar bleibt.
+  const hasDirection = filtered.some(row => row.direction !== null);
+  const speedAxis = { type: 'value', name: 'km/h', nameTextStyle: { color: '#94a3b8' },
+    splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } };
   setChart(2, baseOption(
     xData,
-    { type: 'value', name: 'km/h', nameTextStyle: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#334155' } }, axisLabel: { color: '#94a3b8', fontSize: 11 } },
-    [{ name: 'Windgeschwindigkeit', type: 'line', showSymbol: false, smooth: true, data: filtered.map(r => r.wind), itemStyle: { color: '#34d399' }, areaStyle: { opacity: 0.12, color: '#34d399' } }]
+    hasDirection ? [speedAxis, {
+      type: 'value', min: 0, max: 360, interval: 90, splitLine: { show: false },
+      axisLabel: { color: '#f9a8d4', formatter: value => ['N', 'O', 'S', 'W', 'N'][value / 90] },
+      axisPointer: { show: false }
+    }] : speedAxis,
+    [
+      { name: 'Windgeschwindigkeit', type: 'line', showSymbol: false, data: filtered.map(r => r.wind), itemStyle: { color: '#34d399' } },
+      { name: 'Windrichtung', type: 'scatter', yAxisIndex: 1, symbolSize: 5,
+        data: filtered.map(r => r.direction), itemStyle: { color: '#f9a8d4' },
+        tooltip: { valueFormatter: value => value + '°' } }
+    ],
+    ['Windgeschwindigkeit', 'Windrichtung']
   ));
 
   // 4. Sonnenscheindauer
@@ -536,49 +614,41 @@ function setChart(index, options) {
   charts[index].setOption(options, true);
 }
 
-function updateZoom(changed) {
-  let start = Number(zoomStart.value);
-  let end = Number(zoomEnd.value);
-  if (end - start < 5) {
-    if (changed === zoomStart) zoomStart.value = start = end - 5;
-    else zoomEnd.value = end = start + 5;
-  }
-  currentZoom = { start, end };
-  const disabled = zoomLabels.length < 2;
-  zoomStart.disabled = zoomEnd.disabled = document.getElementById('resetZoomBtn').disabled = disabled;
-  const track = document.getElementById('zoomTrack');
-  track.style.setProperty('--start', start + '%');
-  track.style.setProperty('--end', end + '%');
-  for (const [input, output] of [[zoomStart, 'zoomStartDate'], [zoomEnd, 'zoomEndDate']]) {
-    const label = zoomLabels[Math.round(Number(input.value) * (zoomLabels.length - 1) / 100)] ?? '';
-    document.getElementById(output).textContent = label;
-    input.setAttribute('aria-valuetext', label);
-  }
-  if (changed) charts.forEach(chart => chart.dispatchAction({
-    type: 'dataZoom', ...currentZoom
-  }, { silent: true }));
+function chooseCalendar(year, day, allowPrevious = false) {
+  configureCalendar(year, day, allowPrevious);
+  loadSelection();
 }
 
-modeSelect.addEventListener('change', () => {
-  updateCalendar(selectedRows()?.at(-1)?.dt);
-  renderAllCharts();
-});
-yearSelect.addEventListener('change', () => {
-  const detail = detailSelect.value.slice(4);
-  updateDetails(yearSelect.value + detail);
-  renderAllCharts();
-});
-detailSelect.addEventListener('change', renderAllCharts);
-datasetSelect.addEventListener('change', () => loadDataset(datasetSelect.value));
-zoomStart.addEventListener('input', () => updateZoom(zoomStart));
-zoomEnd.addEventListener('input', () => updateZoom(zoomEnd));
-document.getElementById('resetZoomBtn').addEventListener('click', () => {
-  zoomStart.value = 0;
-  zoomEnd.value = 100;
-  updateZoom(zoomStart);
-});
+function latestWeek() {
+  datasetSelect.value = 'h';
+  modeSelect.value = 'week';
+  const day = today();
+  chooseCalendar(calendarYear(day), day - 6, true);
+}
 
-loadDataset(datasetSelect.value);
+modeSelect.addEventListener('change', () => chooseCalendar(Number(yearSelect.value), startDay));
+yearSelect.addEventListener('change', () => {
+  const year = Number(yearSelect.value);
+  const previous = asDate(startDay);
+  const month = previous.getUTCMonth();
+  const lastOfMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  chooseCalendar(year, Date.UTC(year, month, Math.min(previous.getUTCDate(), lastOfMonth)) / DAY);
+});
+detailSelect.addEventListener('change', () => {
+  if (!detailSelect.value) return;
+  startDay = Math.min(Number(detailSelect.value), Number(yearSlider.dataset.first) + Number(yearSlider.max));
+  yearSlider.value = startDay - Number(yearSlider.dataset.first);
+  renderAllCharts();
+});
+datasetSelect.addEventListener('change', () => chooseCalendar(Number(yearSelect.value), startDay));
+yearSlider.addEventListener('input', () => {
+  startDay = Number(yearSlider.dataset.first) + Number(yearSlider.value);
+  updateWindowLabel();
+  cancelAnimationFrame(renderFrame);
+  renderFrame = requestAnimationFrame(renderAllCharts);
+});
+document.getElementById('latestBtn').addEventListener('click', latestWeek);
+latestWeek();
 </script>
 </body>
 </html>

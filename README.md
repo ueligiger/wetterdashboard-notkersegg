@@ -29,9 +29,11 @@ Für eine lokale Vorschau im Projektordner `python3 -m http.server 8000` ausfüh
 
 Die Stundenwerte werden in Schweizer Ortszeit angezeigt. Tages- und Monatswerte behalten das Quelldatum. Die Ladeanzeige meldet den jüngsten Messzeitpunkt im gewählten Datensatz. MeteoSchweiz aktualisiert die Dateien für das aktuelle Jahr täglich.
 
-Die Standardansicht verbindet das Tagesarchiv ab 1864 mit der Datei für das laufende Jahr. In der Kalenderwahl stehen Jahr, Monat und ISO-Kalenderwoche zur Verfügung. Bei Monatswerten sind Jahr und Monat auswählbar. Die Stundenansicht verwendet die Datei für das laufende Jahr.
+Die Standardansicht zeigt Stundenwerte für die letzten sieben Schweizer Kalendertage bis heute. Die laufende Datei wird mit den neuesten verfügbaren Stundenwerten ergänzt. Stundenarchive stehen ab 15. Juli 1981 zur Verfügung und werden nach Jahrzehnt geladen und innerhalb der Sitzung zwischengespeichert. Die Tagesauswahl reicht bis 1864 zurück.
 
-Der Regler unter der Datenauswahl steuert alle sechs Diagramme. Die beiden Griffe verändern den Anfang und das Ende des sichtbaren Ausschnitts. Fehlende Messwerte bleiben leer. Bei Monatswerten steht keine Schneehöhe zur Verfügung.
+Der Jahresschieber verschiebt eine Woche oder einen Kalendermonat tageweise durch das gewählte Jahr. Start und Ende stehen über dem Schieber. Die Kalenderwahl springt zu einer bestimmten Woche oder einem Monat. In der Jahresansicht ist das vollständige Jahr sichtbar. «Letzte Woche» führt zurück zur Standardansicht.
+
+Das Winddiagramm zeigt die Geschwindigkeit in km/h und die Richtung als Punkte auf einer Kompassachse. Für Monatswerte stehen weder Windrichtung noch Schneehöhe zur Verfügung.
 
 ## Quellen
 
